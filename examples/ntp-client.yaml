@@ -1,0 +1,52 @@
+# A minimal ESP32 on Wi-Fi with the ntp time platform and a few status entities.
+# Needs a secrets.yaml next to it with wifi_ssid and wifi_password.
+esphome:
+  name: ntp-client
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+
+api:
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+external_components:
+  # From GitHub: - source: github://Gunni/esphome-ntp@v0.1.0
+  - source:
+      type: local
+      path: ../components # this repo's components, relative to this file
+    components: [ntp, ntp_info]
+
+time:
+  - platform: ntp
+    id: ntp_time
+    timezone: UTC
+    servers:
+      - address: ntp.example.com
+        prefer: true
+      - 192.0.2.1
+      # - address: 2.pool.ntp.org
+      #   min_poll: 6 # names under pool.ntp.org need min_poll >= 6 (64 s): a config error otherwise
+
+sensor:
+  - platform: ntp_info
+    last_offset:
+      name: NTP offset
+    estimated_error:
+      name: NTP estimated error
+
+text_sensor:
+  - platform: ntp_info
+    state:
+      name: NTP state
+
+binary_sensor:
+  - platform: ntp_info
+    synchronized:
+      name: NTP synced

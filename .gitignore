@@ -1,0 +1,8 @@
+# Build output (tests/run.py, the compile tests) and Python caches
+build/
+.esphome/
+__pycache__/
+.pytest_cache/
+
+# The examples' secrets (wifi_ssid, wifi_password); never committed
+secrets.yaml

@@ -1,0 +1,3 @@
+# ESPHome for the host tests and the compile tests (CI and local). The version the docs' results were
+# measured with.
+esphome==2026.11.2

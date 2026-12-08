@@ -1,0 +1,6 @@
+substitutions:
+  pps_pin: GPIO4
+
+packages:
+  uart: !include ../../test_build_components/common/uart/esp32-idf.yaml
+  gps_pps: !include common.yaml

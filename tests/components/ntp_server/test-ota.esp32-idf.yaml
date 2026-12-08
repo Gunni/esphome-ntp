@@ -1,0 +1,7 @@
+# test.esp32-idf.yaml with `ota:`: the OTA state listeners of ntp_server (no replies while an OTA runs) and of the
+# ntp client are built.
+packages:
+  node: !include test.esp32-idf.yaml
+
+ota:
+  - platform: esphome

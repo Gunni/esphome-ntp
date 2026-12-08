@@ -1,0 +1,17 @@
+block,board,link,clock_source,servers,n_scored,p5_us,p25_us,p50_us,p75_us,p99_us,max_us,note
+1,gps-node ESP32-P4,Ethernet,esphome-ntp gps_pps,own GPS + PPS,27117,6.3,12.9,19.5,25.3,32.2,1390.8,worst sample not examined
+2,gps-node ESP32-P4,Ethernet,esphome-ntp gps_pps,own GPS + PPS,20334,6.5,13.0,19.6,25.2,30.8,44.5,
+3,gps-node ESP32-P4,Ethernet,esphome-ntp gps_pps,own GPS + PPS,20536,6.2,12.8,19.2,25.0,30.7,42.9,
+4,gps-node ESP32-P4,Ethernet,esphome-ntp gps_pps,own GPS + PPS,20336,6.5,12.9,19.6,24.8,30.7,36.3,
+1,ESP32-P4,Ethernet,esphome-ntp,local chronyd + 2 public pool,21119,455.2,567.4,658.0,1149.1,1488.7,1515.7,error walked from -0.65 to -1.49 ms; not examined
+2,ESP32-P4,Ethernet,esphome-ntp,one LAN server (the gps-node),20336,2.4,13.0,28.3,61.0,307.6,325.5,without one 230 ms rig glitch
+3,ESP32-P4,Ethernet,esphome-ntp,one LAN server (the gps-node),20537,2.2,11.2,24.1,45.1,122.7,146.2,
+4,ESP32-P4,Ethernet,esphome-ntp,one LAN server (the gps-node),20336,1.3,7.0,15.1,27.5,110.0,133.5,
+1,nanoESP32-C6,Wi-Fi,esphome-ntp,local chronyd + 2 public pool,21119,91.2,261.1,306.8,354.9,428.7,610.4,
+2,nanoESP32-C6,Wi-Fi,esphome-ntp,one LAN server (the gps-node),20336,33.3,174.0,376.3,603.0,839.4,861.2,
+3,nanoESP32-C6,Wi-Fi,ESPHome sntp,-,20533,133.5,665.9,1557.0,2808.2,13793.2,14962.1,sawtooth: ~5.0 ms step every ~890 s
+4,nanoESP32-C6,Wi-Fi,ESPHome homeassistant,Home Assistant,20336,13504.0,35498.6,62766.1,89775.5,115540.1,116612.3,drifts -5.34 us/s; no step in the window
+1,XIAO ESP32-C6,Wi-Fi,esphome-ntp,one LAN server (the gps-node),27118,139.2,202.7,275.0,405.5,543.5,6791.9,
+2,XIAO ESP32-C6,Wi-Fi,esphome-ntp,local chronyd + 2 public pool,20336,199.9,1109.8,1429.9,1506.7,1970.7,2003.8,without one 230 ms rig glitch
+3,XIAO ESP32-C6,Wi-Fi,ESPHome homeassistant,Home Assistant,20434,3898.1,9755.6,17015.1,24330.9,31648.6,31960.7,drifts -1.43 us/s; no step in the window
+4,XIAO ESP32-C6,Wi-Fi,ESPHome sntp,-,20200,52.4,284.1,629.3,1018.1,3541.5,3853.6,sawtooth: ~1.5 ms step every ~890 s

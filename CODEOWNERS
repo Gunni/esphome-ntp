@@ -1,0 +1,10 @@
+# Code owners (GitHub reads this file). Each component also names its owners in its __init__.py
+# (CODEOWNERS = ["@Gunni"]), the way ESPHome's components do; ESPHome builds its CODEOWNERS from those
+# (script/build_codeowners.py), and the lines below follow that layout.
+
+* @Gunni
+
+components/gps_pps/* @Gunni
+components/ntp/* @Gunni
+components/ntp_info/* @Gunni
+components/ntp_server/* @Gunni

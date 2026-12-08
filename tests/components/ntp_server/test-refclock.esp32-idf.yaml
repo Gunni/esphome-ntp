@@ -1,0 +1,55 @@
+# A GPS stratum-1 node that checks its GPS against servers: gps_pps is a
+# reference clock of the ntp client (ntp_id), the client selects among it and its servers, and ntp_server
+# serves what that selection follows. Same board as test.esp32-idf.yaml.
+substitutions:
+  tx_pin: GPIO17
+  rx_pin: GPIO5
+
+packages:
+  uart: !include ../../test_build_components/common/uart/esp32-idf.yaml
+
+ethernet:
+  type: LAN8720
+  mdc_pin: GPIO23
+  mdio_pin: GPIO18
+  clk:
+    pin: GPIO0
+    mode: CLK_EXT_IN
+  phy_addr: 1
+  power_pin: GPIO16
+
+gps:
+  id: gps_module
+
+time:
+  - platform: gps_pps
+    id: gps_clock
+    gps_id: gps_module
+    pps_pin: GPIO35
+    set_system_time: false # the ntp client's clock is the node's
+    ntp_id: ntp_time
+    refid: GPS
+    prefer: true
+    trust: false
+    require: false
+    noselect: false
+    poll: 4
+    filter: 64
+  - platform: ntp
+    id: ntp_time
+    servers:
+      - ntp.example.com
+      - 192.0.2.1
+
+ntp_server:
+  ntp_id: ntp_time
+
+text_sensor:
+  - platform: ntp_info
+    ntp_id: ntp_time
+    state:
+      name: NTP state
+    source:
+      name: NTP source
+    reference_id:
+      name: NTP reference ID

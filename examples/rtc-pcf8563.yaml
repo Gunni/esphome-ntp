@@ -1,0 +1,53 @@
+# An ESP32 on Wi-Fi with a PCF8563 battery-backed RTC beside the ntp time platform. The RTC sets the system
+# clock at boot, before the network is up. ntp writes its time back to the RTC while it is synced.
+# Needs a secrets.yaml next to it with wifi_ssid and wifi_password.
+esphome:
+  name: rtc-pcf8563
+  on_boot:
+    priority: 590 # after the RTC's setup (600)
+    then:
+      - pcf8563.read_time: rtc_time # set the system clock from the RTC; ntp leaves it alone until its first sync
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+
+api:
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+i2c:
+  sda: GPIO21
+  scl: GPIO22
+
+external_components:
+  # From GitHub: - source: github://Gunni/esphome-ntp@v0.1.0
+  - source:
+      type: local
+      path: ../components # this repo's components, relative to this file
+    components: [ntp]
+
+time:
+  - platform: ntp
+    id: ntp_time
+    timezone: UTC
+    servers:
+      - ntp.example.com
+      - 192.0.2.1
+  - platform: pcf8563
+    id: rtc_time
+    update_interval: never # read once at boot, above; ntp owns the system clock once it is synced
+
+interval:
+  - interval: 11min
+    then:
+      - if:
+          condition:
+            lambda: return id(ntp_time).is_synchronized();
+          then:
+            - pcf8563.write_time: rtc_time # write the system clock, which ntp sets, to the RTC

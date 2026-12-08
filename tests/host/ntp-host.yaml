@@ -1,0 +1,60 @@
+# Host build of the ntp platform for the chrony test (chrony_test.py runs it; not a device).
+# model-system.yaml logs the status line with model-system: the model against this PC's clock, which is also what
+# chrony serves (chronyd -x: it doesn't touch the clock, `local stratum 3`).
+# families_test.py builds it per address-family variant (the substitutions below; IPv4 only by default).
+substitutions:
+  ntp_port: "11123"
+  ntp_server: 127.0.0.1
+  min_poll: "4"   # chrony_test.py checks that 3 (8 s, under RFC 5905's MINPOLL) is a config error
+  name_suffix: ""
+  enable_ipv4: "true"
+  build_flags: []   # -DNTP_DISABLE_IPV4 for IPv6 only while ESPHome still wants enable_ipv4 (ip_address.h)
+  enable_ipv6: "false"
+
+esphome:
+  build_flags: ${build_flags}
+  name: ntp-host-test${name_suffix}
+
+packages:
+  model_system: !include model-system.yaml
+
+host:
+
+network:
+  enable_ipv4: ${enable_ipv4}
+  enable_ipv6: ${enable_ipv6}
+
+logger:
+  level: DEBUG
+
+external_components:
+  - source:
+      type: local
+      path: ../../components
+    components: [ntp, ntp_info]
+
+time:
+  - platform: ntp
+    id: ntp_time
+    update_interval: 5s
+    min_poll: ${min_poll}
+    max_poll: 4
+    servers:
+      - address: ${ntp_server}
+        port: ${ntp_port}
+    on_sync_lost:
+      - logger.log: "ntp: sync lost"
+
+sensor:
+  - platform: ntp_info
+    last_offset: {name: "NTP offset"}
+    estimated_error: {name: "NTP error"}
+
+text_sensor:
+  - platform: ntp_info
+    state: {name: "NTP state"}
+    source: {name: "NTP source"}
+
+binary_sensor:
+  - platform: ntp_info
+    synchronized: {name: "NTP synced"}

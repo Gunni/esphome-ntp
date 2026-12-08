@@ -1,0 +1,71 @@
+# Two GPS modules, each on a separate UART and PPS pin, as reference clocks of one ntp client: the client compares
+# them with each other and with its servers, and ntp_server serves what the selection follows.
+# Their reference IDs are the defaults, PPS0 and PPS1.
+substitutions:
+  tx_pin: GPIO17
+  rx_pin: GPIO5
+
+packages:
+  uart: !include ../../test_build_components/common/uart/esp32-idf.yaml
+
+uart:
+  - id: uart_second
+    rx_pin: GPIO36
+    baud_rate: 9600
+
+ethernet:
+  type: LAN8720
+  mdc_pin: GPIO23
+  mdio_pin: GPIO18
+  clk:
+    pin: GPIO0
+    mode: CLK_EXT_IN
+  phy_addr: 1
+  power_pin: GPIO16
+
+gps:
+  - id: gps_module
+    uart_id: uart_bus
+  - id: gps_module_second
+    uart_id: uart_second
+
+time:
+  - platform: gps_pps
+    id: gps_clock
+    gps_id: gps_module
+    pps_pin: GPIO4
+    set_system_time: false # the ntp client's clock is the node's
+    ntp_id: ntp_time
+  - platform: gps_pps
+    id: gps_clock_second
+    gps_id: gps_module_second
+    pps_pin: GPIO35
+    set_system_time: false
+    ntp_id: ntp_time
+    poll: 3
+    filter: 8
+  - platform: ntp
+    id: ntp_time
+    servers:
+      - ntp.example.com
+
+ntp_server:
+  ntp_id: ntp_time
+
+binary_sensor:
+  - platform: gps_pps
+    gps_pps_id: gps_clock
+    fix:
+      name: GPS 1 fix
+  - platform: gps_pps
+    gps_pps_id: gps_clock_second
+    fix:
+      name: GPS 2 fix
+
+text_sensor:
+  - platform: ntp_info
+    ntp_id: ntp_time
+    source:
+      name: NTP source
+    reference_id:
+      name: NTP reference ID

@@ -1,0 +1,49 @@
+# An NTP server on Ethernet, on a WT32-ETH01-style ESP32 with a LAN8720. ntp_server serves the time of the
+# ntp client, one stratum below the client's servers. Uncomment local_stratum to serve the local clock when
+# the client has no source.
+esphome:
+  name: ntp-server
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+
+api:
+
+ethernet:
+  type: LAN8720
+  mdc_pin: GPIO23
+  mdio_pin: GPIO18
+  clk:
+    pin: GPIO0
+    mode: CLK_EXT_IN
+  phy_addr: 1
+  power_pin: GPIO16
+
+external_components:
+  # From GitHub: - source: github://Gunni/esphome-ntp@v0.1.0
+  - source:
+      type: local
+      path: ../components
+    components: [ntp, ntp_server]
+
+time:
+  - platform: ntp
+    id: ntp_time
+    servers:
+      - ntp.example.com
+      - 192.0.2.1
+
+ntp_server:
+  ntp_id: ntp_time
+  # local_stratum: 10  # serve the local clock when no source is selected, as chronyd's local mode does. It is served even if it was never set, which is 1970 after a boot without an RTC
+
+sensor:
+  - platform: ntp_server
+    requests:
+      name: NTP requests
+    clients:
+      name: NTP clients

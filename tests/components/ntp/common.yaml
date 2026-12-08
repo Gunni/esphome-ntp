@@ -1,0 +1,29 @@
+# The ntp platform with every option a platform-independent build can use: an IPv6 literal server (the
+# platform files turn IPv6 on), actions and triggers (its entities are ntp_info's, see its tests). ESP32-only options (dhcp) and stock sntp alongside are in the esp32 files.
+esphome:
+  on_boot:
+    - ntp.pause: ntp_time
+    - ntp.resume: ntp_time
+
+time:
+  - platform: ntp
+    id: ntp_time
+    timezone: UTC
+    enabled: !lambda return true;
+    servers:
+      - address: ntp.example.com
+        prefer: true
+        poll_target: 8
+        min_samples: 4
+        max_samples: 32
+      - 192.168.1.1
+      - 2001:db8::123
+    on_sync_lost:
+      - logger.log: "ntp: sync lost"
+    on_step:
+      - logger.log:
+          format: "ntp: stepped %lld us"
+          args: [step_us]
+    on_time_sync:
+      - logger.log: "ntp: time synced"
+

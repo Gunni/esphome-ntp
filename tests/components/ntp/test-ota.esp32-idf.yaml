@@ -1,0 +1,6 @@
+# test.esp32-idf.yaml with `ota:`: the client's OTA state listener (no requests while an OTA runs) is built.
+packages:
+  ntp: !include test.esp32-idf.yaml
+
+ota:
+  - platform: esphome

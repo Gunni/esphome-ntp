@@ -1,0 +1,16 @@
+# ESP32 over Wi-Fi, dual stack, with the stock sntp platform alongside (two time platforms, as in any config).
+packages:
+  ntp: !include common.yaml
+
+wifi:
+  ssid: MySSID
+  password: password1 # not-a-secret
+
+network:
+  enable_ipv6: true
+
+time:
+  - platform: sntp
+    id: sntp_time
+    servers:
+      - ntp.example.com

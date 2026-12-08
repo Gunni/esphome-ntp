@@ -1,0 +1,39 @@
+gps:
+  id: gps_module
+
+time:
+  - platform: gps_pps
+    id: gps_clock
+    gps_id: gps_module
+    pps_pin: ${pps_pin}
+    timezone: UTC
+    on_time_sync:
+      - logger.log: "GPS time synced"
+
+sensor:
+  - platform: gps_pps
+    gps_pps_id: gps_clock
+    satellites:
+      name: GPS satellites
+    last_offset:
+      name: GPS offset
+    jitter:
+      name: GPS jitter
+    frequency:
+      name: GPS frequency
+    error:
+      name: GPS error
+
+binary_sensor:
+  - platform: gps_pps
+    fix:
+      name: GPS fix
+    pps:
+      name: GPS PPS
+    synced:
+      name: GPS synced
+
+text_sensor:
+  - platform: gps_pps
+    state:
+      name: GPS state

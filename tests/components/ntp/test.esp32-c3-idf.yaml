@@ -1,0 +1,11 @@
+# ESP32-C3 over Wi-Fi, dual stack: a single-core chip, where the main loop, lwIP's tcpip thread and the
+# Wi-Fi task share one core.
+packages:
+  ntp: !include common.yaml
+
+wifi:
+  ssid: MySSID
+  password: password1 # not-a-secret
+
+network:
+  enable_ipv6: true

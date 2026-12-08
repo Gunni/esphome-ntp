@@ -1,0 +1,19 @@
+# IPv6 only through the build flag -DNTP_DISABLE_IPV4 (ESPHome's wifi and ethernet still require
+# enable_ipv4, esphome/issues#6535): none of the IPv4 code is built, no IPv4 socket, no DHCP option 42.
+esphome:
+  build_flags:
+    - -DNTP_DISABLE_IPV4
+
+wifi:
+  ssid: MySSID
+  password: password1 # not-a-secret
+
+network:
+  enable_ipv6: true
+
+time:
+  - platform: ntp
+    id: ntp_time
+    servers:
+      - ntp.example.com
+      - 2001:db8::1

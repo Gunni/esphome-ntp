@@ -1,0 +1,81 @@
+# Host build for server_test.py (not a device): an IPv6 relay. The ntp client syncs to our server over ::1, and
+# a second ntp_server serves that client's clock on [::1]:${relay_port}, so its replies carry the client's
+# stratum (4) and the refid of an IPv6 upstream (the first 4 bytes of MD5(::1), RFC 5905).
+substitutions:
+  upstream_port: "11124"
+  relay_port: "11125"
+
+esphome:
+  name: ntp-relay-host-test
+
+packages:
+  model_system: !include model-system.yaml
+
+host:
+
+network:
+  enable_ipv6: true   # ntp and ntp_server never turn IPv6 on by themselves
+
+logger:
+  level: VERBOSE   # entity states are logged at VERBOSE (server_test.py reads ntp_info's)
+  logs:
+    ntp: DEBUG
+    ntp_server: DEBUG
+
+external_components:
+  - source:
+      type: local
+      path: ../../components
+    components: [ntp, ntp_server, ntp_info]
+
+time:
+  - platform: ntp
+    id: ntp_time
+    update_interval: 5s
+    min_poll: 4
+    max_poll: 4
+    servers:
+      - address: "::1"
+        port: ${upstream_port}
+
+ntp_server:
+  ntp_id: ntp_time
+  port: ${relay_port}
+
+# ntp_info on the relay's client (server_test.py reads the published states from the log).
+sensor:
+  - platform: ntp_info
+    update_interval: 5s
+    stratum: {name: "info stratum"}
+    last_offset: {name: "info last offset"}
+    rms_offset: {name: "info rms offset"}
+    root_delay: {name: "info root delay"}
+    clock_update_interval: {name: "info update interval"}
+    sources:
+      - server: 0
+        reach: {name: "info server reach"}
+        stratum: {name: "info server stratum"}
+        poll: {name: "info server poll"}
+        offset: {name: "info server offset"}
+        measured_offset: {name: "info server measured offset"}
+        error: {name: "info server error"}
+
+text_sensor:
+  - platform: ntp_info
+    update_interval: 5s
+    reference_id: {name: "info reference id"}
+    reference_time: {name: "info reference time"}
+    leap_status: {name: "info leap status"}
+    sources:
+      - server: 0
+        state: {name: "info server state"}
+        address: {name: "info server address"}
+        mode: {name: "info server mode"}
+        reach: {name: "info server octal reach"}
+
+binary_sensor:
+  - platform: ntp_info
+    update_interval: 5s
+    sources:
+      - server: 0
+        selected: {name: "info server selected"}

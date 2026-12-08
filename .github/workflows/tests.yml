@@ -1,0 +1,289 @@
+# esphome-ntp's tests on GitHub Actions, one job per area:
+#   lint       tests/lint.py: ESPHome's lint at ESPHome's pins (clang-format, ruff, pylint, script/ci-custom.py)
+#              on a checkout of ESPHome at the version tests/requirements.txt pins, plus `esphome config` of
+#              every compile test. clang-tidy is not run (it needs ESPHome's PlatformIO build).
+#   unit       tests/run.py: the core, gps_pps and ntp_server unit tests (dual stack, IPv4 only, IPv6 only) and
+#              the simulator's scenarios, plain, under ASan + UBSan, and under TSan. CMake + g++, no ESPHome.
+#   host       tests/host/*_test.py: the real components (ESPHome host builds) against chronyd, plus our
+#              server and the address families. Each test waits on what it checks (a
+#              state, a log line) with its limit as the deadline. About 15 min. Before them tests/glue/run.py: the
+#              ntp component's ESPHome glue on a fake transport and raw clock (a host build, no network).
+#   compile    tests/components/build.py, one job per group of compile tests: every test of every component
+#              (ESP32 dual stack, IPv4 only with DHCP and IPv6 only; the single-core ESP32-C3; the
+#              ESP32-P4; ntp_server with gps_pps; ntp_info; the host builds). Cold ~10 min each (the
+#              toolchain download), warm a few minutes.
+#   clknetsim  tests/clknetsim/run.py: the host builds as nodes of clknetsim, the simulator
+#              behind chrony's tests, against chronyd; scenarios and pass limits ported from chrony's
+#              test/simulation. clknetsim is fetched at the commit pinned in run.py. About 10 min.
+# The same commands run locally: see docs/dev/testing.md.
+#
+# chronyd is the version the code and the tests cite (chrony 4.8), built from its release tarball, pinned by
+# SHA-256 (CHRONY_* below), not the runner's distribution package.
+#
+# Runs on every push to any branch and every pull request (markdown-only changes excepted), and by hand
+# (Actions > tests > Run workflow, pick the area).
+#
+# Actions are pinned to full commit SHAs (tags can move); the comment names the version. To bump one:
+# gh api repos/<owner>/<action>/git/ref/tags/<tag> gives the SHA.
+name: tests
+
+on:
+  # Every push to any branch and every pull request, except when only markdown files changed.
+  push:
+    paths-ignore: ["**.md"]
+  pull_request:
+    paths-ignore: ["**.md"]
+  # By hand: Actions > tests > Run workflow, pick the area.
+  workflow_dispatch:
+    inputs:
+      area:
+        description: "Which job(s) to run"
+        type: choice
+        options: [all, lint, unit, host, compile, clknetsim]
+        default: all
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # The ESPHome source for tests/lint.py: the release tests/requirements.txt pins.
+  ESPHOME_REF: "2026.11.2"
+  # chronyd for the host and clknetsim jobs. Two independent downloads of the tarball agreed on this SHA-256.
+  CHRONY_VERSION: "4.8"
+  CHRONY_SHA256: 33ea8eb2a4daeaa506e8fcafd5d6d89027ed6f2f0609645c6f149b560d301706
+
+jobs:
+  lint:
+    # On push / pull_request inputs.area is empty: every job runs.
+    if: ${{ !inputs.area || inputs.area == 'all' || inputs.area == 'lint' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: ESPHome's source (its lint settings and script/ci-custom.py)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: esphome/esphome
+          ref: ${{ env.ESPHOME_REF }}
+          path: esphome-src
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: tests/requirements-lint.txt
+      - name: Install ESPHome and its lint tools
+        run: python -m pip install -r tests/requirements-lint.txt
+      - name: Lint (clang-format, ruff, pylint, ci-custom)
+        run: python3 tests/lint.py --esphome esphome-src
+      - name: Config check (every compile test)
+        if: ${{ !cancelled() }}
+        run: python3 tests/components/build.py --config-only
+
+  unit:
+    if: ${{ !inputs.area || inputs.area == 'all' || inputs.area == 'unit' }}
+    name: unit (${{ matrix.sanitize || 'plain' }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitize: ["", address, thread]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install CMake's helpers
+        # cmake and g++ are on the runner; Ninja for a faster build.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ninja-build
+      - name: Fewer address-space random bits (TSan)
+        # TSan's fixed memory layout fails with the runner kernel's default of 32 bits.
+        if: ${{ matrix.sanitize == 'thread' }}
+        run: sudo sysctl vm.mmap_rnd_bits=28
+      - name: Unit tests and simulator
+        env:
+          SANITIZE: ${{ matrix.sanitize }}
+        run: python3 tests/run.py ${SANITIZE:+--sanitize "$SANITIZE"}
+
+  host:
+    if: ${{ !inputs.area || inputs.area == 'all' || inputs.area == 'host' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CHRONYD: /home/runner/chrony/chronyd   # built below; set, so a missing chronyd fails instead of SKIPPED
+      CCACHE_MAXSIZE: 300M
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: tests/requirements.txt
+      - name: Install ESPHome and ccache
+        run: |
+          python -m pip install -r tests/requirements.txt
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ccache libssl-dev
+      - name: Build chronyd ${{ env.CHRONY_VERSION }}
+        # From the release tarball, checked against the pinned SHA-256. Only chronyd is built; the tests run it
+        # unprivileged (-x -U, ports 11123+, or under clknetsim).
+        run: |
+          mkdir -p "$RUNNER_TEMP/chrony-src" "$(dirname "$CHRONYD")"
+          cd "$RUNNER_TEMP/chrony-src"
+          curl -fsSL -o chrony.tar.gz "https://chrony-project.org/releases/chrony-${CHRONY_VERSION}.tar.gz"
+          echo "${CHRONY_SHA256}  chrony.tar.gz" | sha256sum -c -
+          tar xzf chrony.tar.gz --strip-components=1
+          ./configure --disable-nts --without-nettle --without-gnutls --without-nss --without-tomcrypt --without-seccomp \
+            --without-libcap --disable-readline --disable-privdrop
+          make -j"$(nproc)" chronyd
+          cp chronyd "$CHRONYD"
+          version=$("$CHRONYD" --version)
+          echo "$version"
+          grep -q "version ${CHRONY_VERSION} " <<< "$version"
+      - name: ccache
+        # ESPHome's host builds use ccache by themselves when it is on PATH. Saved again by every run (an
+        # entry can't be updated), restored from the latest one.
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/esphome/host/ccache
+          key: ccache-host-${{ hashFiles('tests/requirements.txt') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ccache-host-${{ hashFiles('tests/requirements.txt') }}-
+      # Each test builds its programs and waits on what it checks; the later ones run even when an earlier
+      # one failed, so one run shows every failure.
+      - name: glue tests (NTPClient on a fake transport and clock, ASan + UBSan)
+        run: python3 tests/glue/run.py
+      - name: chrony_test (our client against chronyd, ~5 min)
+        if: ${{ !cancelled() }}
+        run: python3 tests/host/chrony_test.py
+      - name: server_test (ntp_server against our client, raw packets, chronyd -Q)
+        if: ${{ !cancelled() }}
+        run: python3 tests/host/server_test.py
+      - name: families_test (IPv4 only, IPv6 only, dual stack)
+        if: ${{ !cancelled() }}
+        run: python3 tests/host/families_test.py
+      - name: ccache statistics
+        if: ${{ !cancelled() }}
+        run: ccache --show-stats
+
+  compile:
+    if: ${{ !inputs.area || inputs.area == 'all' || inputs.area == 'compile' }}
+    name: compile (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # ESP32 over Wi-Fi: dual stack, IPv4 only with DHCP, IPv6 only.
+          - {name: ntp-esp32, args: "-c ntp -t esp32-idf", idf: true}
+          # Single core: the loop, lwIP's tcpip thread and Wi-Fi on one core.
+          - {name: ntp-esp32-c3, args: "-c ntp -t esp32-c3-idf", idf: true}
+          - {name: ntp-esp32-p4, args: "-c ntp -t esp32-p4-idf", idf: true}
+          # The WT32-ETH01-style node: ntp_server with gps_pps and the ntp client as its sources.
+          - {name: server-gps-esp32, args: "-c ntp_server -c gps_pps -t esp32-idf", idf: true}
+          - {name: ntp-info-esp32, args: "-c ntp_info -t esp32-idf", idf: true}
+          - {name: host, args: "-t host", idf: false}
+    env:
+      # ESPHome keeps its ccache inside the toolchain folder by default; apart, the two cache separately.
+      CCACHE_DIR: /home/runner/.cache/esphome-ccache
+      CCACHE_MAXSIZE: 500M
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: tests/requirements.txt
+      - name: Install ESPHome and ccache
+        # libssl-dev: OpenSSL's headers for the host builds (ESPHome's md5 component).
+        run: |
+          python -m pip install -r tests/requirements.txt
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ccache libssl-dev
+      - name: ESP-IDF toolchain cache
+        # What ESPHome downloads on a first build (ESP-IDF, compilers, its Python env, IDF components):
+        # several GB. It follows the ESPHome version and the boards in build.py.
+        if: ${{ matrix.idf }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/esphome/idf
+          key: idf-${{ runner.os }}-${{ matrix.name }}-${{ hashFiles('tests/requirements.txt', 'tests/components/build.py') }}
+      - name: ccache
+        # Saved again by every run (an entry can't be updated), restored from the latest one.
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-compile-${{ matrix.name }}-${{ hashFiles('tests/requirements.txt') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ccache-compile-${{ matrix.name }}-${{ hashFiles('tests/requirements.txt') }}-
+      - name: Compile
+        env:
+          ARGS: ${{ matrix.args }}
+        run: |
+          read -ra args <<< "$ARGS"
+          python3 tests/components/build.py "${args[@]}"
+      - name: ccache statistics
+        if: ${{ !cancelled() }}
+        run: ccache --show-stats
+
+  clknetsim:
+    if: ${{ !inputs.area || inputs.area == 'all' || inputs.area == 'clknetsim' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CHRONYD: /home/runner/chrony/chronyd   # built below; set, so a missing chronyd fails instead of SKIPPED
+      CCACHE_MAXSIZE: 300M
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: tests/requirements.txt
+      - name: Install ESPHome and ccache
+        # git, make and the compilers for clknetsim are on the runner.
+        run: |
+          python -m pip install -r tests/requirements.txt
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ccache libssl-dev
+      - name: Build chronyd ${{ env.CHRONY_VERSION }}
+        # From the release tarball, checked against the pinned SHA-256. Only chronyd is built; the tests run it
+        # unprivileged (-x -U, ports 11123+, or under clknetsim).
+        run: |
+          mkdir -p "$RUNNER_TEMP/chrony-src" "$(dirname "$CHRONYD")"
+          cd "$RUNNER_TEMP/chrony-src"
+          curl -fsSL -o chrony.tar.gz "https://chrony-project.org/releases/chrony-${CHRONY_VERSION}.tar.gz"
+          echo "${CHRONY_SHA256}  chrony.tar.gz" | sha256sum -c -
+          tar xzf chrony.tar.gz --strip-components=1
+          ./configure --disable-nts --without-nettle --without-gnutls --without-nss --without-tomcrypt --without-seccomp \
+            --without-libcap --disable-readline --disable-privdrop
+          make -j"$(nproc)" chronyd
+          cp chronyd "$CHRONYD"
+          version=$("$CHRONYD" --version)
+          echo "$version"
+          grep -q "version ${CHRONY_VERSION} " <<< "$version"
+      - name: ccache
+        # The same host-build cache as the host job (saved again by every run, restored from the latest).
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/esphome/host/ccache
+          key: ccache-host-${{ hashFiles('tests/requirements.txt') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ccache-host-${{ hashFiles('tests/requirements.txt') }}-
+      - name: clknetsim scenarios (chrony's test/simulation, ported)
+        run: python3 tests/clknetsim/run.py

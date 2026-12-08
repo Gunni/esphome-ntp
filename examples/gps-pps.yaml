@@ -1,0 +1,75 @@
+# A GPS stratum-1 node. gps_pps disciplines the clock from a GPS module's NMEA on the UART and its PPS on a
+# GPIO. ntp_server serves the time on Ethernet, on a WT32-ETH01-style ESP32 with a LAN8720. The pins are
+# examples: the module's TX goes to GPIO5 and its PPS to GPIO35.
+esphome:
+  name: gps-pps
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+
+api:
+
+ethernet:
+  type: LAN8720
+  mdc_pin: GPIO23
+  mdio_pin: GPIO18
+  clk:
+    pin: GPIO0
+    mode: CLK_EXT_IN
+  phy_addr: 1
+  power_pin: GPIO16
+
+external_components:
+  # From GitHub: - source: github://Gunni/esphome-ntp@v0.1.0
+  - source:
+      type: local
+      path: ../components
+    components: [ntp, ntp_server, gps_pps]
+
+uart:
+  rx_pin: GPIO5
+  baud_rate: 9600
+
+gps:
+  id: gps_module
+
+time:
+  - platform: gps_pps
+    id: gps_clock
+    gps_id: gps_module
+    pps_pin: GPIO35
+    nmea_order: after_pulse # most modules (u-blox); check yours
+
+  # To have NTP servers check the GPS, make it a reference clock of an ntp client and serve that client.
+  # If the servers outvote the GPS, it is a falseticker. If no server is reachable, the GPS is followed alone.
+  # Use this in place of the gps_pps entry above and of ntp_server's gps_pps_id:
+  #
+  #   - platform: gps_pps
+  #     id: gps_clock
+  #     gps_id: gps_module
+  #     pps_pin: GPIO35
+  #     set_system_time: false   # the ntp client's clock is the node's
+  #     ntp_id: ntp_time
+  #   - platform: ntp
+  #     id: ntp_time
+  #     servers: [ntp1.example.com, ntp2.example.com]
+  #
+  # ntp_server:
+  #   ntp_id: ntp_time
+
+text_sensor:
+  - platform: gps_pps
+    state:
+      name: GPS state
+
+sensor:
+  - platform: gps_pps
+    satellites:
+      name: GPS satellites
+
+ntp_server:
+  gps_pps_id: gps_clock # refid PPS0 and capture_precision 2us come from the gps_pps

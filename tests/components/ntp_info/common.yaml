@@ -1,0 +1,128 @@
+# ntp_info with every entity: the clock's (tracking) and, for two servers, the per-server ones
+# (sources). The client itself is as plain as it gets: ntp_info only reads it. The sensors stay on the
+# main device; the texts and binary sensors go to sub-devices (ESPHome's per-entity `device_id`): the clock's to one, server 0's
+# to a second, the other servers' to one for all of them.
+esphome:
+  devices:
+    - id: ntp_clock
+      name: NTP clock
+      relation: child
+    - id: ntp_servers
+      name: NTP servers
+      relation: child
+    - id: ntp_server_0
+      name: NTP server ntp.example.com
+      relation: child
+time:
+  - platform: ntp
+    id: ntp_time
+    servers:
+      - ntp.example.com
+      - 192.168.1.1
+
+sensor:
+  - platform: ntp_info
+    ntp_id: ntp_time
+    update_interval: 30s
+    stratum:
+      name: NTP info stratum
+    system_time:
+      name: NTP info system time
+    last_offset:
+      name: NTP info last offset
+    rms_offset:
+      name: NTP info RMS offset
+    frequency:
+      name: NTP info frequency
+    residual_frequency:
+      name: NTP info residual frequency
+    skew:
+      name: NTP info skew
+    root_delay:
+      name: NTP info root delay
+    root_dispersion:
+      name: NTP info root dispersion
+    clock_update_interval:
+      name: NTP info update interval
+    estimated_error:
+      name: NTP info estimated error
+    jitter:
+      name: NTP info jitter
+    delay:
+      name: NTP info delay
+    poll_interval:
+      name: NTP info poll interval
+    sources:
+      - server: 0
+        stratum:
+          name: NTP server 0 stratum
+        poll:
+          name: NTP server 0 poll
+        poll_interval:
+          name: NTP server 0 poll interval
+        reach:
+          name: NTP server 0 reach
+        last_rx:
+          name: NTP server 0 last rx
+        offset:
+          name: NTP server 0 offset
+        measured_offset:
+          name: NTP server 0 measured offset
+        error:
+          name: NTP server 0 error
+      - server: 1
+        offset:
+          name: NTP server 1 offset
+
+text_sensor:
+  - platform: ntp_info
+    reference_id:
+      name: NTP info reference ID
+      device_id: ntp_clock
+    reference_time:
+      name: NTP info reference time
+      device_id: ntp_clock
+    leap_status:
+      name: NTP info leap status
+      device_id: ntp_clock
+    state:
+      name: NTP state
+      device_id: ntp_clock
+    source:
+      name: NTP source
+      device_id: ntp_clock
+    sources:
+      - server: 0
+        state:
+          name: NTP server 0 state
+          device_id: ntp_server_0
+        address:
+          name: NTP server 0 address
+          device_id: ntp_server_0
+        mode:
+          name: NTP server 0 mode
+          device_id: ntp_server_0
+        reach:
+          name: NTP server 0 reach (octal)
+          device_id: ntp_server_0
+      - server: 1
+        state:
+          name: NTP server 1 state
+          device_id: ntp_servers
+
+binary_sensor:
+  - platform: ntp_info
+    synchronized:
+      name: NTP synchronized
+      device_id: ntp_clock
+    paused:
+      name: NTP paused
+      device_id: ntp_clock
+    sources:
+      - server: 0
+        reachable:
+          name: NTP server 0 reachable
+          device_id: ntp_server_0
+        selected:
+          name: NTP server 0 selected
+          device_id: ntp_server_0

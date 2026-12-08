@@ -1,0 +1,6 @@
+# Host build: the BSD socket transport, MD5 (the IPv6 refid) from OpenSSL.
+packages:
+  ntp: !include common.yaml
+
+network:
+  enable_ipv6: true

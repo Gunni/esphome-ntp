@@ -1,0 +1,23 @@
+# Host build: serves the ntp client, and the local clock at stratum 10 when the client is not synced.
+network:
+  enable_ipv6: true
+
+time:
+  - platform: ntp
+    id: ntp_time
+    servers:
+      - ntp.example.com
+
+ntp_server:
+  ntp_id: ntp_time
+  local_stratum: 10
+  port: 11123
+
+sensor:
+  - platform: ntp_server
+    requests:
+      name: NTP requests
+    clients:
+      name: NTP clients
+    stratum:
+      name: NTP stratum

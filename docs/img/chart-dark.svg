@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 618" width="880" height="618" role="img" aria-label="Clock error per time source as box plots on a log scale in milliseconds, one box per 6 hour run, measured against an independent GPS PPS reference.">
+<text x="20" y="32" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="17" font-weight="600" fill="#e6edf3">How far off the clock is</text>
+<text x="20" y="54" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="13" fill="#9198a1">|error| of each board's once-a-second pulse against an independent GPS PPS reference, one sample per second, 6 h per run.</text>
+<text x="20" y="72" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="13" fill="#9198a1">Milliseconds, log scale: each gridline is 10×.</text>
+<line x1="285.0" y1="88" x2="285.0" y2="538" stroke="#3d444d" stroke-width="1"/>
+<text x="285.0" y="556" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="11" fill="#9198a1" text-anchor="middle">0.0001</text>
+<line x1="365.1" y1="88" x2="365.1" y2="538" stroke="#3d444d" stroke-width="1"/>
+<text x="365.1" y="556" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="11" fill="#9198a1" text-anchor="middle">0.001</text>
+<line x1="445.3" y1="88" x2="445.3" y2="538" stroke="#3d444d" stroke-width="1"/>
+<text x="445.3" y="556" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="11" fill="#9198a1" text-anchor="middle">0.01</text>
+<line x1="525.4" y1="88" x2="525.4" y2="538" stroke="#3d444d" stroke-width="1"/>
+<text x="525.4" y="556" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="11" fill="#9198a1" text-anchor="middle">0.1</text>
+<line x1="605.6" y1="88" x2="605.6" y2="538" stroke="#3d444d" stroke-width="1"/>
+<text x="605.6" y="556" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="11" fill="#9198a1" text-anchor="middle">1</text>
+<line x1="685.7" y1="88" x2="685.7" y2="538" stroke="#3d444d" stroke-width="1"/>
+<text x="685.7" y="556" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="11" fill="#9198a1" text-anchor="middle">10</text>
+<line x1="765.9" y1="88" x2="765.9" y2="538" stroke="#3d444d" stroke-width="1"/>
+<text x="765.9" y="556" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="11" fill="#9198a1" text-anchor="middle">100</text>
+<line x1="846.0" y1="88" x2="846.0" y2="538" stroke="#3d444d" stroke-width="1"/>
+<text x="846.0" y="556" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="11" fill="#9198a1" text-anchor="middle">1 000</text>
+<text x="566" y="576" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="12" fill="#9198a1" text-anchor="middle">milliseconds</text>
+<text x="20" y="116" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#e6edf3">esphome-ntp</text>
+<text x="20" y="133" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="12" fill="#9198a1">GPS + PPS (gps_pps) · ESP32-P4</text>
+<line x1="429.2" y1="119.0" x2="486.0" y2="119.0" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="429.2" y1="115.0" x2="429.2" y2="123.0" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="486.0" y1="115.0" x2="486.0" y2="123.0" stroke="#2fbfad" stroke-width="1.5"/>
+<rect x="454.1" y="114.0" width="23.4" height="10" rx="2" fill="#123b37" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="468.5" y1="113.0" x2="468.5" y2="125.0" stroke="#2fbfad" stroke-width="3"/>
+<circle cx="617.1" cy="119.0" r="3" fill="none" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="430.3" y1="133.0" x2="484.4" y2="133.0" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="430.3" y1="129.0" x2="430.3" y2="137.0" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="484.4" y1="129.0" x2="484.4" y2="137.0" stroke="#2fbfad" stroke-width="1.5"/>
+<rect x="454.4" y="128.0" width="23.0" height="10" rx="2" fill="#123b37" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="468.7" y1="127.0" x2="468.7" y2="139.0" stroke="#2fbfad" stroke-width="3"/>
+<circle cx="497.2" cy="133.0" r="3" fill="none" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="428.6" y1="147.0" x2="484.3" y2="147.0" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="428.6" y1="143.0" x2="428.6" y2="151.0" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="484.3" y1="143.0" x2="484.3" y2="151.0" stroke="#2fbfad" stroke-width="1.5"/>
+<rect x="453.9" y="142.0" width="23.3" height="10" rx="2" fill="#123b37" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="468.0" y1="141.0" x2="468.0" y2="153.0" stroke="#2fbfad" stroke-width="3"/>
+<circle cx="496.0" cy="147.0" r="3" fill="none" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="430.3" y1="161.0" x2="484.3" y2="161.0" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="430.3" y1="157.0" x2="430.3" y2="165.0" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="484.3" y1="157.0" x2="484.3" y2="165.0" stroke="#2fbfad" stroke-width="1.5"/>
+<rect x="454.1" y="156.0" width="22.7" height="10" rx="2" fill="#123b37" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="468.7" y1="155.0" x2="468.7" y2="167.0" stroke="#2fbfad" stroke-width="3"/>
+<circle cx="490.2" cy="161.0" r="3" fill="none" stroke="#2fbfad" stroke-width="1.5"/>
+<text x="468.0" y="108.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="12" fill="#e6edf3">0.019–0.020 ms</text>
+<text x="20" y="202" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#e6edf3">esphome-ntp</text>
+<text x="20" y="219" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="12" fill="#9198a1">Ethernet · one LAN server · ESP32-P4</text>
+<line x1="395.6" y1="205.0" x2="564.5" y2="205.0" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="395.6" y1="201.0" x2="395.6" y2="209.0" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="564.5" y1="201.0" x2="564.5" y2="209.0" stroke="#2fbfad" stroke-width="1.5"/>
+<rect x="454.4" y="200.0" width="53.8" height="10" rx="2" fill="#123b37" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="481.5" y1="199.0" x2="481.5" y2="211.0" stroke="#2fbfad" stroke-width="3"/>
+<circle cx="566.5" cy="205.0" r="3" fill="none" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="392.6" y1="219.0" x2="532.5" y2="219.0" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="392.6" y1="215.0" x2="392.6" y2="223.0" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="532.5" y1="215.0" x2="532.5" y2="223.0" stroke="#2fbfad" stroke-width="1.5"/>
+<rect x="449.2" y="214.0" width="48.5" height="10" rx="2" fill="#123b37" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="475.9" y1="213.0" x2="475.9" y2="225.0" stroke="#2fbfad" stroke-width="3"/>
+<circle cx="538.6" cy="219.0" r="3" fill="none" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="374.3" y1="233.0" x2="528.7" y2="233.0" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="374.3" y1="229.0" x2="374.3" y2="237.0" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="528.7" y1="229.0" x2="528.7" y2="237.0" stroke="#2fbfad" stroke-width="1.5"/>
+<rect x="432.9" y="228.0" width="47.6" height="10" rx="2" fill="#123b37" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="459.6" y1="227.0" x2="459.6" y2="239.0" stroke="#2fbfad" stroke-width="3"/>
+<circle cx="535.5" cy="233.0" r="3" fill="none" stroke="#2fbfad" stroke-width="1.5"/>
+<text x="459.6" y="194.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="12" fill="#e6edf3">0.015–0.028 ms</text>
+<text x="20" y="274" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#e6edf3">esphome-ntp</text>
+<text x="20" y="291" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="12" fill="#9198a1">Ethernet · local chronyd + pool · ESP32-P4</text>
+<line x1="578.2" y1="277.0" x2="619.4" y2="277.0" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="578.2" y1="273.0" x2="578.2" y2="281.0" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="619.4" y1="273.0" x2="619.4" y2="281.0" stroke="#2fbfad" stroke-width="1.5"/>
+<rect x="585.8" y="272.0" width="24.6" height="10" rx="2" fill="#123b37" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="591.0" y1="271.0" x2="591.0" y2="283.0" stroke="#2fbfad" stroke-width="3"/>
+<circle cx="620.0" cy="277.0" r="3" fill="none" stroke="#2fbfad" stroke-width="1.5"/>
+<text x="591.0" y="266.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="12" fill="#e6edf3">0.66 ms</text>
+<text x="20" y="326" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#e6edf3">esphome-ntp</text>
+<text x="20" y="343" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="12" fill="#9198a1">Wi-Fi · one LAN server · ESP32-C6</text>
+<line x1="536.9" y1="329.0" x2="584.3" y2="329.0" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="536.9" y1="325.0" x2="536.9" y2="333.0" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="584.3" y1="325.0" x2="584.3" y2="333.0" stroke="#2fbfad" stroke-width="1.5"/>
+<rect x="550.0" y="324.0" width="24.1" height="10" rx="2" fill="#123b37" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="560.6" y1="323.0" x2="560.6" y2="335.0" stroke="#2fbfad" stroke-width="3"/>
+<circle cx="672.2" cy="329.0" r="3" fill="none" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="487.2" y1="343.0" x2="599.5" y2="343.0" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="487.2" y1="339.0" x2="487.2" y2="347.0" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="599.5" y1="339.0" x2="599.5" y2="347.0" stroke="#2fbfad" stroke-width="1.5"/>
+<rect x="544.7" y="338.0" width="43.3" height="10" rx="2" fill="#123b37" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="571.6" y1="337.0" x2="571.6" y2="349.0" stroke="#2fbfad" stroke-width="3"/>
+<circle cx="600.4" cy="343.0" r="3" fill="none" stroke="#2fbfad" stroke-width="1.5"/>
+<text x="560.6" y="318.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="12" fill="#e6edf3">0.28–0.38 ms</text>
+<text x="20" y="384" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#e6edf3">esphome-ntp</text>
+<text x="20" y="401" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="12" fill="#9198a1">Wi-Fi · local chronyd + pool · ESP32-C6</text>
+<line x1="522.2" y1="387.0" x2="576.1" y2="387.0" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="522.2" y1="383.0" x2="522.2" y2="391.0" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="576.1" y1="383.0" x2="576.1" y2="391.0" stroke="#2fbfad" stroke-width="1.5"/>
+<rect x="558.8" y="382.0" width="10.7" height="10" rx="2" fill="#123b37" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="564.4" y1="381.0" x2="564.4" y2="393.0" stroke="#2fbfad" stroke-width="3"/>
+<circle cx="588.4" cy="387.0" r="3" fill="none" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="549.5" y1="401.0" x2="629.2" y2="401.0" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="549.5" y1="397.0" x2="549.5" y2="405.0" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="629.2" y1="397.0" x2="629.2" y2="405.0" stroke="#2fbfad" stroke-width="1.5"/>
+<rect x="609.2" y="396.0" width="10.6" height="10" rx="2" fill="#123b37" stroke="#2fbfad" stroke-width="1.5"/>
+<line x1="618.0" y1="395.0" x2="618.0" y2="407.0" stroke="#2fbfad" stroke-width="3"/>
+<circle cx="629.8" cy="401.0" r="3" fill="none" stroke="#2fbfad" stroke-width="1.5"/>
+<text x="564.4" y="376.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="12" fill="#e6edf3">0.31–1.4 ms</text>
+<text x="20" y="442" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="14" font-weight="400" fill="#e6edf3">ESPHome sntp</text>
+<text x="20" y="459" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="12" fill="#9198a1">Wi-Fi · ESP32-C6</text>
+<line x1="535.5" y1="445.0" x2="696.9" y2="445.0" stroke="#8b949e" stroke-width="1.5"/>
+<line x1="535.5" y1="441.0" x2="535.5" y2="449.0" stroke="#8b949e" stroke-width="1.5"/>
+<line x1="696.9" y1="441.0" x2="696.9" y2="449.0" stroke="#8b949e" stroke-width="1.5"/>
+<rect x="591.4" y="440.0" width="50.1" height="10" rx="2" fill="#262c34" stroke="#8b949e" stroke-width="1.5"/>
+<line x1="621.0" y1="439.0" x2="621.0" y2="451.0" stroke="#8b949e" stroke-width="3"/>
+<circle cx="699.7" cy="445.0" r="3" fill="none" stroke="#8b949e" stroke-width="1.5"/>
+<line x1="502.9" y1="459.0" x2="649.6" y2="459.0" stroke="#8b949e" stroke-width="1.5"/>
+<line x1="502.9" y1="455.0" x2="502.9" y2="463.0" stroke="#8b949e" stroke-width="1.5"/>
+<line x1="649.6" y1="455.0" x2="649.6" y2="463.0" stroke="#8b949e" stroke-width="1.5"/>
+<rect x="561.8" y="454.0" width="44.4" height="10" rx="2" fill="#262c34" stroke="#8b949e" stroke-width="1.5"/>
+<line x1="589.5" y1="453.0" x2="589.5" y2="465.0" stroke="#8b949e" stroke-width="3"/>
+<circle cx="652.5" cy="459.0" r="3" fill="none" stroke="#8b949e" stroke-width="1.5"/>
+<text x="589.5" y="434.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="12" fill="#e6edf3">0.63–1.6 ms</text>
+<text x="20" y="500" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="14" font-weight="400" fill="#e6edf3">Home Assistant time</text>
+<text x="20" y="517" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="12" fill="#9198a1">Wi-Fi · ESP32-C6</text>
+<line x1="652.9" y1="503.0" x2="725.8" y2="503.0" stroke="#8b949e" stroke-width="1.5"/>
+<line x1="652.9" y1="499.0" x2="652.9" y2="507.0" stroke="#8b949e" stroke-width="1.5"/>
+<line x1="725.8" y1="499.0" x2="725.8" y2="507.0" stroke="#8b949e" stroke-width="1.5"/>
+<rect x="684.9" y="498.0" width="31.8" height="10" rx="2" fill="#262c34" stroke="#8b949e" stroke-width="1.5"/>
+<line x1="704.2" y1="497.0" x2="704.2" y2="509.0" stroke="#8b949e" stroke-width="3"/>
+<circle cx="726.2" cy="503.0" r="3" fill="none" stroke="#8b949e" stroke-width="1.5"/>
+<line x1="696.2" y1="517.0" x2="770.9" y2="517.0" stroke="#8b949e" stroke-width="1.5"/>
+<line x1="696.2" y1="513.0" x2="696.2" y2="521.0" stroke="#8b949e" stroke-width="1.5"/>
+<line x1="770.9" y1="513.0" x2="770.9" y2="521.0" stroke="#8b949e" stroke-width="1.5"/>
+<rect x="729.8" y="512.0" width="32.3" height="10" rx="2" fill="#262c34" stroke="#8b949e" stroke-width="1.5"/>
+<line x1="749.6" y1="511.0" x2="749.6" y2="523.0" stroke="#8b949e" stroke-width="3"/>
+<circle cx="771.2" cy="517.0" r="3" fill="none" stroke="#8b949e" stroke-width="1.5"/>
+<text x="704.2" y="492.0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="12" fill="#e6edf3">17–63 ms</text>
+<text x="20" y="604" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="12" fill="#9198a1">Box: middle half (p25–p75), line: median. Whiskers: p5–p99. Dot: worst. One box per run. Lower is better. Method and data: docs/accuracy.md</text>
+</svg>

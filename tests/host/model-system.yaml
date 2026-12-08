@@ -1,0 +1,23 @@
+# Included by the host tests' client builds (packages:). Every 5 s, at INFO under the tag host_test: the client's
+# status and model-system, the model against this PC's clock (which the local chronyd or our ntp_server serves).
+# The tests read this line; it is test scaffolding, so it lives here and not in the component.
+interval:
+  - interval: 5s
+    then:
+      - lambda: |-
+          auto *c = id(ntp_time);
+          const auto st = c->status();
+          double vs_system = NAN;
+          if (c->client_core() != nullptr) {
+            const auto m = c->client_core()->published().load();
+            const int64_t r1 = esphome::ntp::raw_now_us();
+            const auto sys = esphome::ntp::system_now_us();
+            const int64_t r2 = esphome::ntp::raw_now_us();
+            if (m.valid)
+              vs_system = m.utc_minus(r1 + (r2 - r1) / 2, sys);
+          }
+          ESP_LOGI("host_test",
+                   "state=%s offset=%+.1fus error=%.1fus jitter=%.1fus delay=%.1fus freq=%+.3fppm poll=%d "
+                   "stratum=%u updates=%d model-system=%+.1fus",
+                   c->state_str(), st.offset_us, st.error_us, st.jitter_us, st.delay_us, st.freq_ppm, int(st.poll),
+                   unsigned(st.stratum), st.updates, vs_system);

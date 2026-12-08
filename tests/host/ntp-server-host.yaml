@@ -1,0 +1,37 @@
+# Host build of ntp_server for server_test.py (not a device): serves this PC's system clock at stratum 3
+# (`local_stratum`) on 127.0.0.1 and ::1, port ${server_port} (dual stack). Our ntp client (ntp-host.yaml),
+# the IPv6 relay (ntp-relay-host.yaml) and chronyd sync to it.
+# families_test.py builds it per address-family variant (enable_ipv4 / enable_ipv6 below; dual stack by default).
+substitutions:
+  server_port: "11124"
+  name_suffix: ""
+  enable_ipv4: "true"
+  enable_ipv6: "true"
+  build_flags: []   # -DNTP_DISABLE_IPV4 for IPv6 only while ESPHome still wants enable_ipv4 (ip_address.h)
+
+esphome:
+  build_flags: ${build_flags}
+  name: ntp-server-host-test${name_suffix}
+
+host:
+
+network:
+  enable_ipv4: ${enable_ipv4}   # ntp and ntp_server follow these two (ESPHome's USE_NETWORK_IPV4 / _IPV6)
+  enable_ipv6: ${enable_ipv6}
+
+logger:
+  level: DEBUG
+
+external_components:
+  - source:
+      type: local
+      path: ../../components
+    components: [ntp, ntp_server]
+
+ntp_server:
+  local_stratum: 3
+  port: ${server_port}
+  rate_limit:
+    interval: 2s
+    burst: 8
+  max_clients: 8

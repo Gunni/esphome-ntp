@@ -1,0 +1,57 @@
+# A GPS stratum-1 node: a WT32-ETH01-style ESP32 with a LAN8720, the GPS on the shared UART (RX GPIO5) and
+# PPS on GPIO35. ntp_server serves gps_pps and falls back to an ntp client.
+# Dual stack; `esphome -s ipv6 false compile ...` builds the IPv4-only code.
+substitutions:
+  ipv6: "true"
+  tx_pin: GPIO17
+  rx_pin: GPIO5
+
+packages:
+  uart: !include ../../test_build_components/common/uart/esp32-idf.yaml
+
+network:
+  enable_ipv6: ${ipv6}
+
+ethernet:
+  type: LAN8720
+  mdc_pin: GPIO23
+  mdio_pin: GPIO18
+  clk:
+    pin: GPIO0
+    mode: CLK_EXT_IN
+  phy_addr: 1
+  power_pin: GPIO16
+
+gps:
+  id: gps_module
+
+time:
+  - platform: gps_pps
+    id: gps_clock
+    gps_id: gps_module
+    pps_pin: GPIO35
+    refid: PPS # what ntp_server sends while it serves this clock
+    capture_precision: 2us # and the precision field
+  - platform: ntp
+    id: ntp_time
+    set_system_time: false # gps_pps owns the system clock
+    servers:
+      - ntp.example.com
+
+ntp_server:
+  gps_pps_id: gps_clock
+  ntp_id: ntp_time
+  port: 123
+  rate_limit:
+    interval: 2s
+    burst: 8
+  max_clients: 32
+
+sensor:
+  - platform: ntp_server
+    requests:
+      name: NTP requests
+    clients:
+      name: NTP clients
+    stratum:
+      name: NTP stratum

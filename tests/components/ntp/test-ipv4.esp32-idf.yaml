@@ -1,0 +1,20 @@
+# IPv4 only (`network: enable_ipv6: false`) with servers from DHCP (option 42), on Ethernet (ESPHome's wifi
+# turns option 42 off; components/ntp/README.md, "dhcp: true is Ethernet only"): none of the IPv6 code is built.
+ethernet:
+  type: LAN8720
+  mdc_pin: GPIO23
+  mdio_pin: GPIO18
+  clk:
+    mode: CLK_EXT_IN
+    pin: GPIO0
+
+network:
+  enable_ipv6: false
+
+time:
+  - platform: ntp
+    id: ntp_time
+    dhcp: true
+    servers:
+      - ntp.example.com
+      - 192.168.1.1

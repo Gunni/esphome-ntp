@@ -1,0 +1,213 @@
+# Testing
+
+Part of the [esphome-ntp README](../../README.md) documentation.
+
+[CONTRIBUTING.md](../../CONTRIBUTING.md) lists the tests to run before a pull request. This page lists every
+suite. Run the commands from the repo root.
+
+## Unit tests and the simulator
+
+These need CMake and a C++17 compiler (g++ or clang++). They need no network and no ESPHome.
+
+    python3 tests/run.py                        # unit tests + simulator
+    python3 tests/run.py --sanitize address     # under ASan + UBSan
+    python3 tests/run.py --sanitize thread      # under TSan (the seqlock test)
+    python3 tests/run.py --only sim --sim-args "--scenario wifi_1 --verbose"
+    python3 tests/run.py --families dual        # the dual-stack build only (by default the core
+                                                # tests also run IPv4-only and IPv6-only)
+    build/default/dual/ntp_sim --seed 12        # the same scenarios with another seed
+
+The build goes to `build/`, which git ignores. The exit status is non-zero when a unit test or a simulator
+target fails.
+
+Outside the sanitizers, the build also checks that every stack frame of the plain C++ stays under 2 KB, once
+more at `-O0` (see `tests/CMakeLists.txt`). On a device this code runs on ESPHome's loop task, which has 8 KB of
+stack, and a frame can be far larger on the ESP32 than on the host (see `components/ntp/reset.h`).
+
+## The glue
+
+    python3 tests/glue/run.py                   # ~1 min with the build; needs ESPHome, no network
+
+This builds `NTPClient`, the ESPHome side of the client, as an ESPHome host program. It runs on the fake
+transport and raw clock in `test_ntp_client.cpp` instead of the host transport (`NTP_TEST_TRANSPORT`). The test
+decides when names resolve and when servers answer or go silent. Time is simulated, so half an hour of polling
+takes a moment.
+
+## Lint
+
+    git clone --depth 1 --branch 2026.11.2 https://github.com/esphome/esphome ../esphome-src
+    pip install -r tests/requirements-lint.txt
+    python3 tests/lint.py --esphome ../esphome-src
+
+This runs ESPHome's checks at ESPHome's pinned versions: `clang-format`, `ruff check`, `ruff format --check`,
+`pylint` and `script/ci-custom.py`. The script also checks that `.clang-format` still matches ESPHome's. The
+components are checked in a scratch copy of the ESPHome tree, under `esphome/components/`, where a pull request
+would put them. clang-tidy is not run, because it needs ESPHome's PlatformIO build of each file.
+
+Then it writes a maintainability report on `components/` and `tests/core/`. You can also run it alone with
+`tests/complexity.py`. It lists the most complex functions and the duplicate blocks (lizard), and the functions
+that nothing calls (cppcheck's `unusedFunction`). It fails when a tool fails or a number is over its limit. The
+limits are set per directory in `LIMITS` in `tests/complexity.py`:
+
+| | `components/` | `tests/core/` |
+| --- | ---: | ---: |
+| a function's cyclomatic complexity | 20 | 25 |
+| a function's non-comment lines | 60 | 80 |
+| duplicate blocks | 1 | no limit |
+| functions called nowhere | 0 | 0 |
+
+The limits only go down. If a change needs a higher one, say why in the commit message. A function that exists
+for users' lambdas goes in `ALLOWED_UNUSED`, and an entry there that is no longer unused fails the step.
+`--max-ccn`, `--max-nloc`, `--max-duplicates` and `--max-unused` replace a limit in every directory.
+`--report-only` turns the limits off.
+
+Last, it runs the licence self-check, `tests/licence_check.py`, which you can also run alone. Add `--diff <base>`
+to check only the lines added since a commit. For each directory it counts how often our files name another
+NTP program, cite its source files, or use its identifiers or configuration words. Hits in our code are listed
+for a person to read. Hits in files that compare against that program, or run it, are only counted. This step
+never fails the lint.
+
+## Against a real chrony
+
+    CHRONYD=/path/to/chronyd python3 tests/host/chrony_test.py   # ~6 min; --steady-lines N
+
+This builds `tests/host/ntp-host.yaml`, the real component with the BSD transport, as a host program. It starts
+`chronyd -d -x -U -u $USER` on 127.0.0.1:11123, with no root and no clock control, and runs the client against
+it. Each step waits for what it checks, with the check's limit as its deadline:
+
+1. SYNCED, within 30 s.
+2. The steady-state status lines, from 60 s on (24 by default).
+3. HOLDOVER after chronyd is stopped, within 170 s (8 unanswered polls).
+
+Without chronyd the test reports SKIPPED.
+
+## ntp_server host tests
+
+    python3 tests/host/server_test.py            # ~2 min with the builds; --steady-lines N
+    python3 tests/host/families_test.py          # ~7 min with the six builds, then until every client syncs
+
+`server_test.py` builds and runs three host programs:
+
+- `tests/host/ntp-server-host.yaml`: the local clock at stratum 3, dual stack, on port 11124.
+- The client's `ntp-host.yaml`, pointed at that server over 127.0.0.1.
+- `ntp-relay-host.yaml`: our client over `::1`, and a second ntp_server on [::1]:11125 that serves it.
+
+It also sends raw packets over IPv4 and IPv6: valid requests, other modes and lengths, and a burst from one
+address to hit the rate limit. With `chronyd` on the PATH (or in `CHRONYD`) it also runs `chronyd -Q` against
+the server. That is unprivileged and doesn't set the clock. The test runs until both clients have logged their
+steady-state status lines.
+
+`families_test.py` builds ntp-server-host.yaml and ntp-host.yaml three ways: IPv4 only, IPv6 only and dual
+stack. For IPv6 only, ESPHome's IPv4 stays on and the build flag `-DNTP_DISABLE_IPV4` turns ours off. The test
+checks which addresses each server answers on, and that each client syncs.
+
+## clknetsim: chrony's simulation tests
+
+    python3 tests/clknetsim/run.py              # everything, ~4 min after the builds
+    python3 tests/clknetsim/run.py --list       # the scenarios; --only a,b runs some
+
+[clknetsim](https://github.com/mlichvar/clknetsim) is the simulator behind chrony's `test/simulation`. It runs
+unmodified programs as nodes of a simulated network. Each node has a separate clock error, and time runs far faster
+than real time. `run.py` fetches clknetsim at a pinned commit into `build/clknetsim/`, so none of it is in this
+repo. It builds the real components as ESPHome host programs and runs them against real `chronyd` processes:
+our client against chronyd servers, and a chronyd client against our `ntp_server`. The test measures the node's
+simulated system clock, which the client steps and slews as it does on a device.
+
+It needs chronyd (in `CHRONYD` or on the PATH, else it reports SKIPPED), git, make and a compiler. It runs on
+Linux only.
+
+The scenarios, their networks and their pass limits are chrony 4.8's, with `test.common`'s defaults unless the
+test changes them. After `max_sync_time` the test checks the clock's maximum and RMS time and frequency error,
+the time until it was in sync, sane packet intervals, and that a source is selected. Two of chrony's checks are
+not ported: the lower bound on the sync time and the checks of chronyd's log lines.
+
+| scenario | chrony test | what | limits (max / RMS time error) |
+| --- | --- | --- | --- |
+| defaults | 001-defaults | one server; client 0.1 s and 100 ppm off, 100 µs delay + 100 µs jitter | 1 ms / 300 µs |
+| largetimeoffset-, + | 004-largetimeoffset | client 100 s off | 1 ms / 300 µs |
+| externalstep-, + | 005-externalstep | the clock is stepped by 100 s in second 150 | 1 ms / 300 µs |
+| largejitter | 006-largejitter | 100 ms jitter | 0.5 s / 0.1 s |
+| largewander | 007-largewander | frequency wander 0.1 ppm per second | 5 ms / 1 ms |
+| sourceselection1, 2 | 009-sourceselection | five servers, 1 or 2 of them wrong by whole seconds | 1 ms / 300 µs |
+| sourceselection3 | 009-sourceselection | 3 of 5 wrong: no majority, must never synchronise | (must fail them) |
+| asymjitter | 011-asymjitter | 500 µs jitter, 97 % of it one way; 100000 s | 1 ms / 300 µs |
+| intermittent | 014-intermittent | network up 1200 s of every 10000 s; 100000 s | 0.1 s / 2 ms |
+| packetloss | 125-packetloss | a third of the packets lost; 20000 s | 1 ms / 300 µs |
+| server_defaults | 001-defaults | our `ntp_server`, a chronyd client 0.1 s and 100 ppm off | 1 ms / 300 µs |
+
+Where these differ from chrony's tests:
+
+- `shim.c` is a small preload library between ESPHome's main loop and clknetsim, which itself is unpatched.
+  clknetsim expects a program that waits in `select()` on its sockets. The shim ends the loop's sleep when a
+  packet arrives and stamps the packet, as a real kernel does. It also starts an `adjtime()` slew at the call,
+  as a kernel does. clknetsim would start it at the next full second, which makes the client's 1 Hz
+  system-clock follower ring.
+- In `sourceselection3` the wrong servers are first in the list and answer first. Like chronyd, the client
+  selects nothing and never touches the clock. The test checks that it never logs "synced". chrony's test
+  checks for its "no majority" message instead.
+- `packetloss` has one client. chrony's has two, which are also peers of each other, and there is no peer mode
+  here.
+- 003-largefreqoffset (0.5 % and 5 %) is not ported, because `max_frequency` ends at 2000 ppm.
+
+Release gates 1 and 2 build on these scenarios. Gate 1 checks accuracy against a base commit and gate 2 counts
+requests per hour against chronyd. Run them with
+`python3 tests/clknetsim/baseline_gate.py --base <commit> --chronyd <chronyd>`. See
+[the v0.1.0 gates](gates-v0.1.0.md).
+
+## Compile tests
+
+    python3 tests/components/build.py                   # all of them, ~6 min warm (ccache)
+    python3 tests/components/build.py -c ntp -t host     # one component, one platform
+    python3 tests/components/build.py --config-only      # `esphome config` only, seconds
+    python3 tests/components/build.py -c ntp_server -s ipv6 false   # IPv4-only ntp_server
+
+The test files use the layout of ESPHome's `tests/components/<component>/`. `common.yaml` holds the component's
+config. Each `test[-<variant>].<platform>.yaml` adds the platform's network and includes `common.yaml` through
+dict-style `packages:`. Shared buses come from `tests/test_build_components/common/`, which is a copy of
+ESPHome's UART package.
+
+ESPHome's `script/test_build_components` wraps each file in its `build_components_base.<platform>.yaml`.
+`build.py` does the same with a copy of those bases: esp32-pico-devkitm-2, lolin_c3_mini, esp32-p4-evboard and
+host, with the logger at VERY_VERBOSE. It adds `external_components` pointing at this library, so the test files
+stay as they would be in ESPHome. The wrappers and builds go to `build/component-tests/`.
+
+| test | what it covers |
+| --- | --- |
+| ntp/test.esp32-idf.yaml | Wi-Fi, dual stack, stock sntp alongside, IPv6 literal, every entity, action and trigger (common.yaml) |
+| ntp/test.esp32-p4-idf.yaml | the same on an ESP32-P4 with Ethernet (IP101) |
+| ntp/test.esp32-c3-idf.yaml | the same on a single-core ESP32-C3 over Wi-Fi |
+| ntp/test.host.yaml | the same on the host: BSD transport, OpenSSL's MD5 (ESPHome's `md5`) |
+| ntp/test-ipv4.esp32-idf.yaml | IPv4 only (`network: enable_ipv6: false`), DHCP option 42 |
+| ntp/test-ipv6-only.esp32-idf.yaml | IPv6 only through the build flag `-DNTP_DISABLE_IPV4` |
+| ntp/test-ota.esp32-idf.yaml | test.esp32-idf.yaml with `ota:`: the OTA state listener (the other tests have no `ota:`) |
+| gps_pps/test.esp32-idf.yaml | the GPS on the shared UART, PPS on GPIO4, every entity |
+| gps_pps/test-refclocks.esp32-idf.yaml | two GPS modules, each on a separate UART and PPS pin, as reference clocks of one ntp client (PPS0, PPS1), and ntp_server on that client |
+| ntp_info/test.esp32-idf.yaml | ntp_info with every entity, the clock's and two servers' (common.yaml), some on sub-devices; ESP32 over Wi-Fi |
+| ntp_info/test.host.yaml | the same on the host |
+| ntp_server/test.esp32-idf.yaml | a WT32-ETH01-style node: LAN8720, GPS RX on GPIO5, PPS on GPIO35, gps_pps + ntp client as sources, every entity; `-s ipv6 false` for IPv4 only |
+| ntp_server/test-refclock.esp32-idf.yaml | the same node with gps_pps as the ntp client's reference clock (`ntp_id`, every refclock option), ntp_server on the client, ntp_info's texts |
+| ntp_server/test-ota.esp32-idf.yaml | test.esp32-idf.yaml with `ota:`: ntp_server's and the client's OTA state listeners |
+| ntp_server/test.host.yaml | the host: the ntp client and the local clock as sources |
+
+The tests build the client in all three sizes: with no reference clock slot (the ntp tests), with one
+(ntp_server/test-refclock) and with two (gps_pps/test-refclocks.esp32-idf.yaml). They also build it with and
+without an `ntp_server` on the client. `config_checks.py` reads the slot count from the generated build file.
+`tests/run.py` also builds the simulator as a client alone, with no slots and no loop detection, and checks that
+it prints the same as `ntp_sim`. With `dhcp: true` the code generator sets `CONFIG_LWIP_DHCP_GET_NTP_SRV`,
+`..._MAX_NTP_SERVERS` and `CONFIG_LWIP_SNTP_MAX_SERVERS`.
+
+## GitHub Actions
+
+`.github/workflows/tests.yml` runs the same commands, with one job per area:
+
+| job | what it runs | time |
+| --- | --- | --- |
+| `lint` | `tests/lint.py` and `build.py --config-only` | |
+| `unit` | `tests/run.py` plain, under ASan + UBSan and under TSan | ~2 min each |
+| `host` | `tests/glue/run.py` and the `tests/host/*_test.py` | ~15 min |
+| `compile` | every compile test, one job per group | ~10 min cold, less with the caches |
+| `clknetsim` | `tests/clknetsim/run.py` | ~10 min |
+
+ESPHome comes from `tests/requirements.txt`. chronyd is chrony 4.8, built from its release tarball and pinned by
+SHA-256, not the runner's package. The workflow runs on every push to any branch and every pull request. You can also
+start it by hand: Actions > tests > Run workflow, then pick the area.

@@ -1,0 +1,7 @@
+# ESP32 over Wi-Fi.
+packages:
+  ntp_info: !include common.yaml
+
+wifi:
+  ssid: MySSID
+  password: password1 # not-a-secret

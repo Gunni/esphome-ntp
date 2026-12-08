@@ -1,0 +1,5 @@
+# Host build.
+packages:
+  ntp_info: !include common.yaml
+
+network:

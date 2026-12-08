@@ -1,0 +1,16 @@
+# ESP32-P4 over Ethernet (the P4 function EV board's IP101), dual stack.
+packages:
+  ntp: !include common.yaml
+
+ethernet:
+  type: IP101
+  mdc_pin: GPIO31
+  mdio_pin: GPIO52
+  power_pin: GPIO51
+  phy_addr: 1
+  clk:
+    mode: CLK_EXT_IN
+    pin: GPIO50
+
+network:
+  enable_ipv6: true

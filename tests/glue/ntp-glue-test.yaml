@@ -1,0 +1,47 @@
+# The glue tests (run.py): the ntp component's ESPHome glue (NTPClient) built as an ESPHome host program, with the
+# fake transport and raw clock of test_ntp_client.cpp in place of the host transport (NTP_TEST_TRANSPORT) and
+# main.cpp in place of the generated main. Not a device.
+esphome:
+  name: ntp-glue-test
+  includes:
+    - main.cpp
+    - ../core/mini_test.h
+    - test_ntp_client.cpp
+  build_flags:
+    - -DNTP_TEST_TRANSPORT
+    # Two reference clock slots, as gps_pps's codegen gives a node with two GPS modules (this config has no
+    # gps_pps; the tests hand in fake clocks).
+    - -DNTP_MAX_REFCLOCKS=2
+    - -fsanitize=address,undefined
+    - -fno-sanitize-recover=undefined
+    - -fno-omit-frame-pointer
+
+host:
+  mac_address: "62:23:45:AF:B3:DD"
+
+network:
+  enable_ipv6: true  # both families, as a dual-stack device
+
+logger:
+  level: INFO
+
+ota:  # the OTA state listeners (USE_OTA_STATE_LISTENER); the tests call them directly
+  - platform: esphome
+
+external_components:
+  - source:
+      type: local
+      path: ../../components
+    components: [ntp, ntp_server]
+
+time:
+  - platform: ntp
+    id: ntp_time
+    servers:  # three: the core is sized for these (the address and name tests run up to three sources)
+      - ntp.test
+      - ntp2.test
+      - ntp3.test
+
+ntp_server:  # built for its OTA listener; the tests make the NTPServer
+  local_stratum: 10
+  ntp_id: ntp_time  # the client is served: its loop detection is built (USE_NTP_SERVER_NTP)
