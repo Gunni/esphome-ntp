@@ -20,20 +20,14 @@
 # chronyd is the version the code and the tests cite (chrony 4.8), built from its release tarball, pinned by
 # SHA-256 (CHRONY_* below), not the runner's distribution package.
 #
-# Runs on every push to any branch and every pull request (markdown-only changes excepted), and by hand
-# (Actions > tests > Run workflow, pick the area).
-#
 # Actions are pinned to full commit SHAs (tags can move); the comment names the version. To bump one:
 # gh api repos/<owner>/<action>/git/ref/tags/<tag> gives the SHA.
 name: tests
 
 on:
-  # Every push to any branch and every pull request, except when only markdown files changed.
   push:
-    paths-ignore: ["**.md"]
   pull_request:
-    paths-ignore: ["**.md"]
-  # By hand: Actions > tests > Run workflow, pick the area.
+
   workflow_dispatch:
     inputs:
       area:
