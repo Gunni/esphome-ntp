@@ -41,7 +41,7 @@ first one that is synchronized, in that order. See [Sources](#sources).
   + 1 with the reference ID of its server. While the client follows a reference clock, that is stratum 1 and
   the clock's `refid`.
 - **local_stratum** (*Optional*, int): Serve the system clock at this stratum, from 1 to 15, with the reference
-  ID `LOCL`, when nothing above is synchronized. It is served from boot, before anything has set the clock.
+  ID `LOCL`, when nothing above is synchronized. It is served only once something has set the clock.
   See [The local clock](#the-local-clock).
 - **port** (*Optional*, int): The UDP port. Defaults to `123`.
 - **answer_when_unsynchronized** (*Optional*, boolean): While no source is synchronized, answer anyway, with
@@ -97,7 +97,7 @@ When none of them is available, it answers with LI 3 and stratum 16, or not at a
 ntp_server:
   gps_pps_id: gps_clock      # 1st: stratum 1, the gps_pps's refid and capture_precision
   ntp_id: ntp_time           # 2nd: the client's stratum + 1, the refid of its server
-  local_stratum: 10          # 3rd: the system clock at stratum 10, refid LOCL; served from boot (see below)
+  local_stratum: 10          # 3rd: the system clock at stratum 10, refid LOCL, once the clock is set (see below)
 ```
 
 With both `gps_pps_id` and `ntp_id`, the order is fixed. The GPS is served whenever it is synced, whatever the
@@ -114,13 +114,11 @@ are both 0, because nothing here measures how far a free-running clock is from U
 accuracy. Give it a high stratum, such as 10 in the example. Clients should treat such a server as a last
 resort: something to follow when nothing better answers, not something to weigh against real servers.
 
-The local clock is served from boot, whether or not anything has set the system clock. After a boot without an
-RTC the clock says 1970, and it is sent as synchronized (LI 0) at the configured stratum until the ntp client
-syncs or gps_pps locks and takes over. chronyd's `local` mode does the same, although the RFC wants LI 3 from a
-clock that is not synchronized. So with `ntp_id` and `local_stratum` together, as in the example under
-Sources, every boot serves the unset clock until the client's first update, which takes a few seconds. Leave
-`local_stratum` out if clients may poll this node at that time, or give it a stratum they won't follow while
-they have anything better.
+The local clock is served only once something has set the system clock, which here means it reads at or after the
+firmware's build time, the same floor the ntp client and gps_pps use. After a boot without an RTC the clock says
+1970 until the ntp client syncs, gps_pps locks or something else sets it. Until then the server answers as
+unsynchronized (LI 3, stratum 16), or stays silent, as `answer_when_unsynchronized` says. Clients never get a
+1970 clock as a synchronized one.
 
 ## How it works
 

@@ -833,3 +833,25 @@ TEST_CASE("ntp_server: the main loop's client count runs beside handle() (TSan: 
   CHECK(max_seen <= 8);
   CHECK(r.active_clients(20000000) == 8);
 }
+
+TEST_CASE("ntp_server: the system clock counts as set once it reads the build time or later, and stays set") {
+  const int64_t build_us = 1795780800LL * 1000000;  // 2026-11-27
+  ClockSetLatch latch(build_us);
+  CHECK(!latch.is_set());
+  // After a boot without an RTC: 1970, then a few seconds of it.
+  CHECK(!latch.update(0));
+  CHECK(!latch.update(5000000));
+  CHECK(!latch.update(build_us - 1));
+  CHECK(!latch.is_set());
+  // A time source steps the clock to now.
+  CHECK(latch.update(build_us + 3600LL * 1000000));
+  CHECK(latch.is_set());
+  // Set once is enough: a later read before the floor (a bad step) doesn't take it back.
+  CHECK(latch.update(0));
+  // The floor itself counts.
+  ClockSetLatch exact(build_us);
+  CHECK(exact.update(build_us));
+  // With no floor (0), any time after 1970 counts.
+  ClockSetLatch none;
+  CHECK(none.update(1));
+}

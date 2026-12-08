@@ -6,6 +6,7 @@
 
 #include "esphome/components/ntp/system_clock.h"
 #include "esphome/components/ntp/transport.h"
+#include "esphome/core/application.h"
 #include "esphome/core/log.h"
 
 namespace esphome::ntp_server {
@@ -45,6 +46,9 @@ void NTPServer::setup() {
 #endif
   if (this->local_stratum_ > 0)
     c3 = &this->system_clock_;
+  // The clock counts as set once it reads at or after the build time, as the ntp client and gps_pps judge a time.
+  this->clock_set_.set_min_utc_us(int64_t(App.get_build_time()) * 1000000);
+  this->check_clock_set_();
   this->responder_.init(this->cfg_, c1, c2, c3);
   this->responder_.publish(this->pick_source_(ntp::raw_now_us()));
   this->transport_.reset(make_server_transport());
@@ -74,6 +78,11 @@ void NTPServer::on_ota_global_state(ota::OTAState state, float /*progress*/, uin
   // OTA_COMPLETED: still silent; the reboot follows.
 }
 #endif
+
+void NTPServer::check_clock_set_() {
+  if (this->local_stratum_ > 0 && !this->clock_set_.is_set())
+    this->clock_set_.update(ntp::system_now_us().us);
+}
 
 core::SourceInfo NTPServer::pick_source_(int64_t raw) const {
   core::SourceInfo i;
@@ -109,7 +118,8 @@ core::SourceInfo NTPServer::pick_source_(int64_t raw) const {
     }
   }
 #endif
-  if (this->local_stratum_ > 0) {
+  // Not before a time source has set the system clock: after a boot without an RTC it says 1970.
+  if (this->local_stratum_ > 0 && this->clock_set_.is_set()) {
     i.clock = 3;
     i.stratum = uint8_t(this->local_stratum_);
     i.leap = ntp::core::LEAP_NONE;
@@ -128,6 +138,7 @@ void NTPServer::loop() {
   const int64_t raw = ntp::raw_now_us();
   if (raw >= this->next_info_raw_) {
     this->next_info_raw_ = raw + 1000000;
+    this->check_clock_set_();
     core::SourceInfo i = this->pick_source_(raw);
     this->responder_.publish(i);
 #ifdef USE_NTP_SERVER_NTP
@@ -199,7 +210,7 @@ void NTPServer::dump_config() {
   }
 #endif
   if (this->local_stratum_ > 0) {
-    ESP_LOGCONFIG(TAG, "  Source 3: local system clock (stratum %d)", this->local_stratum_);
+    ESP_LOGCONFIG(TAG, "  Source 3: local system clock (stratum %d), once the clock is set", this->local_stratum_);
   }
 }
 

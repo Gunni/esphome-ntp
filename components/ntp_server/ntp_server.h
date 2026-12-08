@@ -82,6 +82,8 @@ class NTPServer final : public Component
 
  protected:
   core::SourceInfo pick_source_(int64_t raw) const;
+  // Notes whether the system clock has been set, for the local clock (`local_stratum`).
+  void check_clock_set_();
   void publish_stats_(int64_t raw);
 
 #ifdef USE_NTP_SERVER_GPS
@@ -90,7 +92,8 @@ class NTPServer final : public Component
 #ifdef USE_NTP_SERVER_NTP
   ntp::NTPClient *ntp_{nullptr};
 #endif
-  int local_stratum_{0};  // 0: no local clock
+  int local_stratum_{0};             // 0: no local clock
+  core::ClockSetLatch clock_set_{};  // the local clock is served once this is set
   uint16_t port_{123};
   core::ServerConfig cfg_{};
   core::Responder responder_{};
