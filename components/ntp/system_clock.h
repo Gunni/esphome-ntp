@@ -1,6 +1,8 @@
 // The system clock (gettimeofday) as a follower of the model. ESP-IDF's newlib has no
 // frequency adjustment, but adjtime() slews at 1/64 and a new call replaces the remainder, so a 1 Hz closed
-// loop that states the whole remaining error each time keeps the system clock within a few µs of the model.
+// loop that states the whole remaining error each time keeps the system clock close to the model. Between two
+// calls it runs at the crystal's raw rate, so it drifts off by up to one second of the crystal's error
+// (27 µs at 27 ppm) and is pulled back at the next call.
 // Larger errors (first sync, someone else moved the clock) are stepped with settimeofday().
 #pragma once
 
