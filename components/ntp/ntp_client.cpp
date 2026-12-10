@@ -917,13 +917,16 @@ void NTPClient::dump_config() {
                 "  Make step: %.3f s, first %d updates; max step: %.3f s\n"
                 "  Max slew rate: %.0f ppm; max frequency: %.0f ppm\n"
                 "  Holdover: %" PRId64 " s; max error: %.3f s\n"
-                "  Set system time: %s; save frequency: %s; prefer IPv6: %s",
+                "  Set system time: %s",
                 this->min_poll_, this->max_poll_, this->cfg_.min_sources, this->dhcp_max_,
                 this->cfg_.discipline.step_threshold_us / 1e6, this->cfg_.discipline.step_limit,
                 this->cfg_.discipline.max_step_us / 1e6, this->cfg_.discipline.max_slew_rate * 1e6,
                 this->cfg_.discipline.max_frequency * 1e6, this->cfg_.holdover_us / SECOND_US,
-                this->cfg_.max_error_us / 1e6, YESNO(this->set_system_time_), YESNO(this->save_frequency_),
-                YESNO(this->prefer_ipv6_));
+                this->cfg_.max_error_us / 1e6, YESNO(this->set_system_time_));
+  // Only when turned off: it is on by default.
+  if (!this->save_frequency_) {
+    ESP_LOGCONFIG(TAG, "  Save frequency: NO");
+  }
   LOG_UPDATE_INTERVAL(this);
   for (int i = 0; i < MAX_SERVERS; i++) {
     const Server &s = this->servers_[i];
