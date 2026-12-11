@@ -140,6 +140,26 @@ class Responder {
   Action last_action_ NTP_GUARDED_BY(ntp::lwip_core){Action::ACTION_DROP};
 };
 
+// Whether the system clock has been set. A device without an RTC boots at 1970, and that clock must not be served as
+// synchronized. The clock counts as set once it reads at or after min_utc_us (the firmware's build time, the same
+// floor the ntp client and gps_pps use), and stays set from then on. Main loop only.
+class ClockSetLatch {
+ public:
+  explicit ClockSetLatch(int64_t min_utc_us = 0) : min_utc_us_(min_utc_us) {}
+  void set_min_utc_us(int64_t min_utc_us) { this->min_utc_us_ = min_utc_us; }
+  // utc_us: the system clock now. True once it has read min_utc_us or later.
+  bool update(int64_t utc_us) {
+    if (!this->set_ && utc_us >= this->min_utc_us_)
+      this->set_ = true;
+    return this->set_;
+  }
+  bool is_set() const { return this->set_; }
+
+ private:
+  int64_t min_utc_us_;
+  bool set_{false};
+};
+
 // log2 of a precision in µs, rounded up, as the packet's precision field (e.g. 0.9 µs -> -20, 1 µs -> -19, 4 µs ->
 // -17); 0 or less -> -20.
 int8_t precision_from_us(double us);

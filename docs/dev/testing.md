@@ -134,6 +134,7 @@ not ported: the lower bound on the sync time and the checks of chronyd's log lin
 | intermittent | 014-intermittent | network up 1200 s of every 10000 s; 100000 s | 0.1 s / 2 ms |
 | packetloss | 125-packetloss | a third of the packets lost; 20000 s | 1 ms / 300 µs |
 | server_defaults | 001-defaults | our `ntp_server`, a chronyd client 0.1 s and 100 ppm off | 1 ms / 300 µs |
+| clock_set | (none) | our `ntp_server` with `local_stratum`, on a clock that starts at 1970 until our client sets it | see below |
 
 Where these differ from chrony's tests:
 
@@ -148,6 +149,10 @@ Where these differ from chrony's tests:
 - `packetloss` has one client. chrony's has two, which are also peers of each other, and there is no peer mode
   here.
 - 003-largefreqoffset (0.5 % and 5 %) is not ported, because `max_frequency` ends at 2000 ppm.
+- `clock_set` is ours and has no chrony counterpart. Our node runs the client and `ntp_server` with only
+  `local_stratum`, and its clock starts at 1970, as on a device without an RTC. Its server is out of reach for
+  the first 30 s. A second chronyd polls our server with `noselect` and logs every reply. The test checks that
+  the replies say LI 3 and stratum 16 until the client has set the clock, and LOCL after that.
 
 Release gates 1 and 2 build on these scenarios. Gate 1 checks accuracy against a base commit and gate 2 counts
 requests per hour against chronyd. Run them with

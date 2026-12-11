@@ -27,7 +27,8 @@ clknetsim (Miroslav Lichvar's clock and network simulator, the one behind chrony
 unmodified programs with their clock and socket calls redirected to a simulated network of nodes, each with its
 own clock error, thousands of times faster than real time. Here the nodes are the real ESPHome host builds
 (the ntp client with the BSD transport, or ntp_server) and real chronyd processes: our client against chronyd
-servers, and chronyd clients against our server. What is measured is the node's simulated system clock, which
+servers, chronyd clients against our server, and our server on a clock that starts at 1970 until our client
+sets it. What is measured is the node's simulated system clock, which
 our client steps and slews as on a device (settimeofday + adjtime).
 
 Each scenario takes its network, clock errors and pass limits from the chrony test named in it
@@ -69,6 +70,9 @@ CLKNETSIM_COMMIT = "f2ea05bd2e2bc1e02336527788a2539f02eedd32"  # 2026-11-10
 # to go behind (RFC 8633).
 START_DATE = 1893456000
 SEED = 101  # CLKNETSIM_RANDOM_SEED: the same network noise on every run
+# Kind setclock: our node's clock starts a day after 1970-01-01, as a device without an RTC boots.
+SETCLOCK_OFFSET = -float(START_DATE - 86400)
+SETCLOCK_STRATUM = 10
 
 
 @dataclass
@@ -78,7 +82,9 @@ class Scenario:
     name: str
     chrony: str  # the chrony test it is ported from
     what: str
-    kind: str = "client"  # client: chronyd servers + our client; server: our ntp_server + chronyd clients
+    # client: chronyd servers + our client; server: our ntp_server + chronyd clients; setclock: a chronyd server,
+    # our client + ntp_server (local clock only) on a clock at 1970, and a chronyd client that only watches it
+    kind: str = "client"
     servers: int = 1
     clients: int = 1
     falsetickers: int = 0  # the first N servers are wrong by 1 s, 2 s, ...
@@ -108,6 +114,7 @@ class Scenario:
     log_count: tuple[str, int, int] | None = (
         None  # check_log_messages on our client: text, min, max
     )
+    server_conf: str = ""  # kind setclock: extra ntp_server options (a separate build, named by `build`)
 
 
 # A step of the client's clock by `step` seconds in second `at` (005-externalstep).
@@ -224,6 +231,15 @@ SCENARIOS = [
         "001-defaults",
         "our ntp_server at stratum 1; a chronyd client 0.1 s and 100 ppm off",
         kind="server",
+    ),
+    Scenario(
+        "clock_set",
+        "-",
+        "our ntp_server's clock starts at 1970: LI 3 / stratum 16 until our client sets it, then LOCL",
+        kind="setclock",
+        time_offset=SETCLOCK_OFFSET,
+        limit=2000,
+        max_sync_time=900,  # the client's server is out of reach for the first 30 s, and it backs off
     ),
 ]
 
@@ -355,12 +371,20 @@ ntp_server:
   local_stratum: 1
 """
 
+# Kind setclock: our client sets the clock, and ntp_server serves only that clock.
+SETCLOCK = """\
+ntp_server:
+  local_stratum: {stratum}
+{extra}"""
+
 
 def node_address(node: int) -> str:
     return f"192.168.123.{node}"
 
 
 def client_name(sc: Scenario) -> str:
+    if sc.kind == "setclock":
+        return f"ntp-sim-setclock{sc.build}"
     return f"ntp-sim-client{sc.servers}{sc.build}"
 
 
@@ -381,12 +405,19 @@ def program_of(name: str) -> Path:
 def build_programs(esphome: str, scenarios: list[Scenario], no_build: bool) -> bool:
     wanted: dict[str, str] = {}
     for sc in scenarios:
-        if sc.kind == "client":
+        if sc.kind in ("client", "setclock"):
             servers = "\n".join(
                 f"      - address: {node_address(i)}" for i in range(1, sc.servers + 1)
             )
             extra = "".join(f"    {line}\n" for line in sc.client_conf.splitlines())
             wanted[client_name(sc)] = CLIENT.format(servers=servers) + extra
+            if sc.kind == "setclock":
+                wanted[client_name(sc)] += SETCLOCK.format(
+                    stratum=SETCLOCK_STRATUM,
+                    extra="".join(
+                        f"  {line}\n" for line in sc.server_conf.splitlines()
+                    ),
+                )
         else:
             wanted["ntp-sim-server"] = SERVER
     for name, body in wanted.items():
@@ -429,8 +460,14 @@ def write_sim_conf(sc: Scenario, path: Path, nodes: int, first_client: int) -> N
         for j in range(1, nodes + 1):
             lines.append(f"node{i}_delay{j} = {delay_expr(sc, 'up')}")
             lines.append(f"node{j}_delay{i} = {delay_expr(sc, 'down')}")
+    if sc.kind == "setclock":
+        # Our client reaches its server only after 30 s, so the watching chronyd sees a clock that is not set for a while.
+        late = "(* -1 (equal 0.1 (max time 30) 30))"
+        lines.append(f"node1_delay2 = (+ {delay_expr(sc, 'up')} {late})")
+        lines.append(f"node2_delay1 = (+ {delay_expr(sc, 'down')} {late})")
     for node in range(1, nodes + 1):
-        if node < first_client:
+        if node < first_client or (sc.kind == "setclock" and node > first_client):
+            # A server, or setclock's watching chronyd client, which never touches its clock.
             offset = float(node) if node <= sc.falsetickers else 0.0
             lines.append(f"node{node}_offset = {offset}")
         else:
@@ -494,9 +531,14 @@ def simulate(sc: Scenario, chronyd: str, keep: bool) -> bool:
     tmp.mkdir(parents=True)
     if sc.kind == "client":
         nodes, first_client = sc.servers + 1, sc.servers + 1
+    elif sc.kind == "setclock":
+        # 1: chronyd server, 2: ours, 3: chronyd watching ours
+        nodes, first_client = 3, 2
     else:
         nodes, first_client = 1 + sc.clients, 2
     measured = list(range(first_client, nodes + 1))
+    if sc.kind == "setclock":
+        measured = [first_client]
     write_sim_conf(sc, tmp / "conf", nodes, first_client)
 
     env = dict(os.environ)
@@ -518,15 +560,31 @@ def simulate(sc: Scenario, chronyd: str, keep: bool) -> bool:
     try:
         for node in range(1, nodes + 1):
             node_env = dict(env, CLKNETSIM_NODE=str(node))
-            is_ours = (node >= first_client) == (sc.kind == "client")
+            if sc.kind == "setclock":
+                is_ours = node == first_client
+            else:
+                is_ours = (node >= first_client) == (sc.kind == "client")
             if is_ours:
                 ours.append(node)
-                name = client_name(sc) if sc.kind == "client" else "ntp-sim-server"
+                name = client_name(sc) if sc.kind != "server" else "ntp-sim-server"
                 cmd = [str(program_of(name))]
                 node_env["LD_PRELOAD"] = f"{WORK / 'shim.so'}:{sim_so}"
             else:
-                if sc.kind == "client":
+                if sc.kind == "client" or (sc.kind == "setclock" and node == 1):
                     conf = chronyd_conf(tmp, node, ["local stratum 1"])
+                elif sc.kind == "setclock":
+                    # Polls ours every 4 s (within its rate limit) without ever following it, and logs what each
+                    # reply says.
+                    conf = chronyd_conf(
+                        tmp,
+                        node,
+                        [
+                            "deny",
+                            f"server {node_address(first_client)} noselect iburst minpoll 2 maxpoll 2",
+                            f"logdir {tmp}",
+                            "log rawmeasurements",  # also the replies that fail chronyd's tests (LI 3)
+                        ],
+                    )
                 else:
                     conf = chronyd_conf(
                         tmp,
@@ -638,7 +696,8 @@ def simulate(sc: Scenario, chronyd: str, keep: bool) -> bool:
 
     # check_packet_interval: the intervals are sane, a client sends no more than it gets answers for (within
     # 10 jitters), and never two packets within 1.8 s to one server (the burst spacing).
-    for node in range(1, nodes + 1):
+    # Not for setclock: our node is a client and a server at once.
+    for node in range(1, nodes + 1) if sc.kind != "setclock" else []:
         s = stats.get(node, {})
         mean_in = s.get("Mean incoming packet interval", 0.0)
         mean_out = s.get("Mean outgoing packet interval", 0.0)
@@ -699,6 +758,9 @@ def simulate(sc: Scenario, chronyd: str, keep: bool) -> bool:
                 not good, f"node {node} ({who}) clock left alone: " + ", ".join(parts)
             )
 
+    if sc.kind == "setclock":
+        setclock_checks(sc, tmp, logs[first_client], check)
+
     if sc.log_count is not None:
         text, low, high = sc.log_count
         for node in ours:
@@ -713,6 +775,36 @@ def simulate(sc: Scenario, chronyd: str, keep: bool) -> bool:
     elif not ok:
         print(f"    logs kept in {tmp}")
     return ok
+
+
+def setclock_checks(sc: Scenario, tmp: Path, log: str, check) -> None:
+    """What ntp_server served while its clock was not yet set and after: from its log and from the watching chronyd."""
+    served = re.findall(r"Serving (\w+) \(stratum (\d+)\)", log)
+    print(f"    ours served: {' -> '.join(f'{w} {n}' for w, n in served)}")
+    local = ("local", str(SETCLOCK_STRATUM))
+    check(
+        served[:1] == [("unsynchronized", "16")] and served[1:] == [local],
+        "ours served unsynchronized until the clock was set, then the local clock",
+    )
+    # chronyd's raw measurements log, one line per reply: date, time, address, leap (N, +, -, ?), stratum, the
+    # tests, ..., the offset (column 11, 0 when a test failed) and the reference ID (column 16).
+    path = tmp / "measurements.log"
+    rows = []
+    if path.is_file():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            f = line.split()
+            if len(f) > 16 and f[2] == node_address(2):
+                rows.append(((f[3], int(f[4]), f[16]), float(f[11])))
+    states = [s for i, (s, _) in enumerate(rows) if i == 0 or rows[i - 1][0] != s]
+    # Replies that chronyd took as synchronized, with the 1970 clock.
+    far = sum(1 for _, off in rows if abs(off) > 1e6)
+    seen = " -> ".join(map(str, states))
+    print(f"    chronyd saw {len(rows)} replies, {far} synchronized at 1970: {seen}")
+    locl = ("N", SETCLOCK_STRATUM, "4C4F434C")
+    check(
+        states == [("?", 16, "00000000"), locl] and far == 0,
+        "chronyd: LI 3 and stratum 16 until the clock was set, then LOCL",
+    )
 
 
 def main() -> int:
