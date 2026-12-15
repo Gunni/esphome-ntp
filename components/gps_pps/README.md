@@ -12,9 +12,8 @@ source in the client's selection beside the servers, like a `refclock` in chrony
 
 It runs on ESP32 with ESP-IDF only. It needs the `gps` component, and loads `ntp` for the core by itself.
 
-Don't put ESPHome's `time: - platform: gps` on the same `gps:` hub. TinyGPS++ clears a field's "updated" flag
-when the field is read, so of two listeners only the first sees each RMC sentence. `platform: gps` would then
-rarely or never sync, so the combination is a config error. gps_pps is already that hub's time source.
+Don't put ESPHome's `time: - platform: gps` on the same `gps:` hub: gps_pps is already that hub's time source, so
+the combination is a config error.
 
 ```yaml
 # Example configuration entry
