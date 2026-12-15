@@ -68,8 +68,8 @@ Wi-Fi, and ntp_server and gps_pps ran on an ESP32-P4 node.
 - [ ] Measure how big the ISR spikes are while the flash cache is off.
 - [ ] Measure the ISR's constant latency (from the edge to `esp_timer_get_time()`, about 1-2 µs), and add a
       `capture_offset` to remove it.
-- [ ] TinyGPS++ doesn't parse ZDA / GNZDA. Modules that send ZDA without RMC need a separate sentence parser on
-      the UART. The core takes any `NmeaTime`.
+- [ ] ESPHome's `gps` component doesn't parse ZDA / GNZDA.
+      Modules that send ZDA without RMC need a separate sentence parser on the UART. The core takes any `NmeaTime`.
 - [ ] Leap seconds: the current code relabels after 3 s and steps once. UBX-NAV-TIMEUTC could announce them,
       but only on u-blox modules.
 - [ ] A regression window of 16 pulses (`PpsClock`'s `ntp::core::BasicRegression<16>`) gives about 0.1 ppm. A
