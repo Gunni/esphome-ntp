@@ -147,15 +147,13 @@ CONFIG_SCHEMA = cv.All(
 
 
 def _final_validate(config: ConfigType) -> ConfigType:
-    # ESPHome's `time: platform: gps` reads the same TinyGPS++ fields, and reading one clears its "updated" flag:
-    # on one hub, one of the two would never see an update.
+    # ESPHome's `time: platform: gps` would set the clock from the same module, a second at a time.
     for c in fv.full_config.get().get("time", []):
         if c.get(CONF_PLATFORM) == "gps" and str(c.get(CONF_GPS_ID)) == str(
             config[CONF_GPS_ID]
         ):
             raise cv.Invalid(
-                f"`time: platform: gps` and gps_pps on one gps hub ({config[CONF_GPS_ID]}): TinyGPS++ clears a "
-                "field's update flag when it is read, so one of them would miss the updates. gps_pps is that "
+                f"`time: platform: gps` and gps_pps on one gps hub ({config[CONF_GPS_ID]}): gps_pps is that "
                 "hub's time source; leave out platform: gps"
             )
     if CONF_NTP_ID in config:
@@ -192,6 +190,9 @@ async def to_code(config: ConfigType) -> None:
     await cg.register_component(var, config)
     hub = await cg.get_variable(config[CONF_GPS_ID])
     await gps.register_listener(hub, var)
+    # ESPHome's NMEA parser keeps the field ages and the fraction of the time only when asked.
+    gps.request_field_age()
+    gps.request_millisecond()
 
     pin = await cg.gpio_pin_expression(config[CONF_PPS_PIN])
     cg.add(var.set_pps_pin(pin))

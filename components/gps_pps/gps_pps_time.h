@@ -1,6 +1,5 @@
 // `time: - platform: gps_pps`: the ESPHome glue around core::PpsClock. A GPIO ISR (IRAM) stamps PPS edges into a
-// ring the main loop drains; NMEA RMC times come from the gps component, as a GPSListener. Reading them clears
-// TinyGPS++'s "updated" flags, so `time: - platform: gps` can't share the hub.
+// ring the main loop drains; NMEA RMC times come from the gps component, as a GPSListener.
 #pragma once
 
 #if defined(USE_ESP32)
@@ -67,7 +66,7 @@ class GpsPpsTime final : public time::RealTimeClock, public gps::GPSListener, pu
   void dump_config() override;
   float get_setup_priority() const override { return setup_priority::HARDWARE; }
 
-  void on_update(TinyGPSPlus &tiny_gps) override;
+  void on_update(const gps::GPSData &data) override;
   time_t timestamp_now() override;
   int64_t raw_us() const override;
 
@@ -84,6 +83,9 @@ class GpsPpsTime final : public time::RealTimeClock, public gps::GPSListener, pu
   static void pps_isr(PpsRingProducer *ring);
   void drain_pulses_();
   void second_tick_(int64_t raw_now);
+  // The NMEA time of the sentence the gps component just parsed; false when the sentence carries none to use.
+  bool read_nmea_(const gps::GPSData &d, core::NmeaTime &t);
+  void handle_nmea_(int64_t raw, const core::NmeaTime &t);
 
   PpsRing ring_{};  // GPIO ISR (producer) -> main loop (consumer)
   uint32_t ring_overruns_{0};
