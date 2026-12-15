@@ -76,26 +76,42 @@ void GpsPpsTime::drain_pulses_() {
   }
 }
 
-void GpsPpsTime::on_update(TinyGPSPlus &g) {
+bool GpsPpsTime::read_nmea_(const gps::GPSData &d, core::NmeaTime &t) {
+  if (d.is_updated(gps::GPS_FIELD_TIME) && d.is_updated(gps::GPS_FIELD_DATE)) {
+    // An RMC with status A. GGA updates the time alone: without the date of the same sentence a midnight could be
+    // named with yesterday's date, so it is skipped. The parser drops a sentence with a malformed field.
+    t.time_valid = true;
+    t.date_valid = true;
+    t.fix = d.has(gps::GPS_FIELD_LOCATION) && this->get_age(gps::GPS_FIELD_LOCATION) < 1500;
+    t.hour = d.hour;
+    t.minute = d.minute;
+    t.second = d.second;
+    t.centisecond = uint8_t(d.millisecond / 10);
+    t.year = d.year;
+    t.month = d.month;
+    t.day = d.day;
+  } else if (d.updated == 0) {
+    // An RMC without a fix (status V): the parser keeps none of its fields, so it updates nothing. It still counts
+    // as a time without a fix, so that a lost fix distrusts the edges after fix_lost_after sentences rather than
+    // after nmea_timeout. A GGA without a fix updates its satellite count and is skipped like any GGA.
+    t.time_valid = true;
+  } else {
+    return false;
+  }
+  if (d.has(gps::GPS_FIELD_SATELLITES) && this->get_age(gps::GPS_FIELD_SATELLITES) < 3000)
+    t.satellites = int16_t(d.satellites);
+  return true;
+}
+
+void GpsPpsTime::on_update(const gps::GPSData &d) {
   const int64_t raw = this->raw_us();
   this->drain_pulses_();  // an edge that came in just before this sentence must be seen first
-  // RMC carries the time and the date (and the fix status, through the location). GGA updates the time alone:
-  // without the date of the same sentence a midnight could be named with yesterday's date, so skip it.
-  if (!g.time.isUpdated() || !g.date.isUpdated())
-    return;
   core::NmeaTime t;
-  t.time_valid = g.time.isValid();
-  t.date_valid = g.date.isValid();
-  t.fix = g.location.isValid() && g.location.age() < 1500;
-  t.hour = g.time.hour();
-  t.minute = g.time.minute();
-  t.second = g.time.second();
-  t.centisecond = g.time.centisecond();
-  t.year = g.date.year();
-  t.month = g.date.month();
-  t.day = g.date.day();
-  if (g.satellites.isValid() && g.satellites.age() < 3000)
-    t.satellites = int16_t(g.satellites.value());
+  if (this->read_nmea_(d, t))
+    this->handle_nmea_(raw, t);
+}
+
+void GpsPpsTime::handle_nmea_(int64_t raw, const core::NmeaTime &t) {
   // The sentence came in after the gps component's last read of the UART, in the loop pass after loop_raw_[1]
   // (whichever of the two components runs first in a pass).
   core::NmeaStatus st = this->pps_.on_nmea(raw, t, this->loop_raw_[1]);
