@@ -35,7 +35,7 @@ takes a moment.
 
 ## Lint
 
-    git clone --depth 1 --branch 2026.11.2 https://github.com/esphome/esphome ../esphome-src
+    git clone --depth 1 --branch 2026.12.1 https://github.com/esphome/esphome ../esphome-src
     pip install -r tests/requirements-lint.txt
     python3 tests/lint.py --esphome ../esphome-src
 

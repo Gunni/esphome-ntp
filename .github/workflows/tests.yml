@@ -45,7 +45,7 @@ permissions:
 
 env:
   # The ESPHome source for tests/lint.py: the release tests/requirements.txt pins.
-  ESPHOME_REF: "2026.11.2"
+  ESPHOME_REF: "2026.12.1"
   # chronyd for the host and clknetsim jobs. Two independent downloads of the tarball agreed on this SHA-256.
   CHRONY_VERSION: "4.8"
   CHRONY_SHA256: 33ea8eb2a4daeaa506e8fcafd5d6d89027ed6f2f0609645c6f149b560d301706

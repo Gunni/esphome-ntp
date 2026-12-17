@@ -18,7 +18,7 @@ Runs, and fails if any of them fails:
 
 The components are checked in a scratch copy of the ESPHome tree, under esphome/components/<name>/, where a
 pull request would put them, so ESPHome's settings apply to them exactly as to ESPHome's code. The checkout
-should be the version tests/requirements.txt pins (`git clone --depth 1 --branch 2026.11.2
+should be the version tests/requirements.txt pins (`git clone --depth 1 --branch 2026.12.1
 https://github.com/esphome/esphome`); the tools are pinned in tests/requirements-lint.txt.
 Not run here: clang-tidy, which needs ESPHome's PlatformIO build of each file.
 """

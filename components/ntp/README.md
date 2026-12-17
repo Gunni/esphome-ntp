@@ -13,9 +13,9 @@ It needs:
 
 - the [network](https://esphome.io/components/network/) component, on Wi-Fi or Ethernet. It loads ESPHome's
   `md5` component by itself, for the reference ID of an IPv6 server.
-- ESPHome 2026.11.2. Everything here is built and tested with that version, which `tests/requirements.txt`
-  pins. Older releases are not tested. Newer ones usually work.
-- an ESP32 with the ESP-IDF framework (ESP-IDF 5.5 is tested), or the host platform. The host platform uses
+- ESPHome 2026.12 or later. Everything here is built and tested with 2026.12.1, which `tests/requirements.txt`
+  pins. Older releases are not supported. Newer ones usually work.
+- an ESP32 with the ESP-IDF framework (ESP-IDF 6.1, ESPHome 2026.12's default, is tested), or the host platform. The host platform uses
   POSIX sockets and is built and tested on Linux only. Arduino and other platforms are not supported.
 - `CONFIG_LWIP_TCPIP_CORE_LOCKING`, which ESPHome turns on by default.
 

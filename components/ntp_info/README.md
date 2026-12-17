@@ -301,8 +301,7 @@ have an offset and a state. To put all the servers on one device, give every ser
 A reference clock's entities belong to gps_pps, which has separate platforms. Each of them also takes
 ESPHome's `device_id:`, for example to put them on an "NTP reference clock" device.
 
-Sub-devices don't nest. In ESPHome 2026.11 a device has an ID, a name, an area and its `relation` to the node
-(`via` or `child`, in `esphome: devices:` and in the API's `DeviceInfo`). It has no parent device. So a server's
+Sub-devices don't nest. It has no parent device. So a server's
 device can't sit under an "NTP servers" device. Each one hangs off the node.
 
 ## See Also
