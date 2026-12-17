@@ -240,6 +240,10 @@ time:
 - ntp sets the system clock once a second from its first sync on, unless it is paused. It slews errors up to
   128 ms with `adjtime` (at a rate of 1/64) and steps bigger ones with `settimeofday`. Before the first sync it
   leaves the system clock alone.
+- ESP-IDF can't set the system clock's frequency. Between two corrections the system clock runs at the
+  crystal's own rate, so it drifts by up to one second of the crystal's error, for example 27 µs at 27 ppm.
+  `gettimeofday()` shows this as a sawtooth. The precise API below and `ntp_server` with `ntp_id` read the clock
+  model, which doesn't have it. See [Accuracy](../../docs/accuracy.md).
 - Without servers, ntp keeps the clock running at the last frequency it learned. It does this even after
   `holdover` has run out and the state is unsynced, as chronyd does.
 - ntp behaves like any other ESPHome time platform. It does not stop, start or watch the others. If `sntp`,
