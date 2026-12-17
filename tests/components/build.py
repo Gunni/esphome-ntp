@@ -29,7 +29,7 @@ PROJECT = HERE.parent.parent
 COMPONENTS = PROJECT / "components"
 OUT = PROJECT / "build" / "component-tests"
 
-# ESPHome's build_components_base.<platform>.yaml (2026.11), without the grouped-build partition table.
+# ESPHome's build_components_base.<platform>.yaml (2026.12), without the grouped-build partition table.
 BASES = {
     "esp32-idf": "esp32:\n  board: esp32-pico-devkitm-2\n  framework:\n    type: esp-idf\n",
     "esp32-c3-idf": "esp32:\n  board: lolin_c3_mini\n  framework:\n    type: esp-idf\n",

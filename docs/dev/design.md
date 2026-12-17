@@ -65,8 +65,8 @@ touched were 8 to 11 ms off.
 
 So the client takes no sample from a reply whose request was out when a write or erase ended. The reply still
 sets the reach bit. `ntp_server` drops a request stamped within 5 ms after such an operation. That costs a
-sample or a reply per flash write, but no accuracy. This needs ESP-IDF 5.5.6 or later, which is ESPHome
-2026.11's default. Finding 3 in [CONCURRENCY.md](CONCURRENCY.md) describes how it hooks the flash driver.
+sample or a reply per flash write, but no accuracy. This needs ESP-IDF 5.5.6 or later, which ESPHome
+2026.12's default (6.1.1) is. Finding 3 in [CONCURRENCY.md](CONCURRENCY.md) describes how it hooks the flash driver.
 
 The PPS interrupt of `gps_pps` is held up in the same way, and it is not dropped. See
 [gps_pps](../../components/gps_pps/README.md#how-it-works).

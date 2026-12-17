@@ -164,7 +164,7 @@ ntp_info is done: it shows the client's statistics as entities.
 - [x] On a device, the entities report on both ESP32-P4 boards. Still to do: compare them line by line with
       `chronyc tracking` on the server's chrony.
 - [x] Sub-devices: each entity takes ESPHome's `device_id`, and there is no block-level one (see "Sub-devices"
-      in components/ntp_info/README.md). ESPHome 2026.11's devices can't nest, because they have no parent, so
+      in components/ntp_info/README.md). ESPHome 2026.12's devices can't nest, because they have no parent, so
       each server's device hangs off the node.
 - [ ] Per server: whether it was combined, and a "too variable" state. The core doesn't keep or test for
       them.
