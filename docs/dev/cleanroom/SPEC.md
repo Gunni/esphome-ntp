@@ -367,6 +367,28 @@ the fit:
 
 The fit is not made with zero samples.
 
+### 3.3a Asymmetry of the delay jitter
+
+A delay above the smallest one of the fit window is extra waiting on the way out, on the way back, or both. The
+offset moves by half the difference of the two (RFC 5905 8). When the share `1/2 + k` of the extra wait is on the
+way out, every offset leans by `k` times its extra delay, with `k` between -0.5 and +0.5.
+
+`k` is the coefficient of the delay in the fit `y = a + b x + k (d - d_ref)`, with `d_ref` the smallest delay in the
+fit window and the weights of 3.2. It is computed from the fit of 3.3: `k = sum(w r e) / sum(w e^2)`, with `r` the
+residuals of that fit and `e` the delays `d - d_ref` less their weighted fit on `1` and `x`. Its variance is
+`(sum(w r^2) - k^2 sum(w e^2)) / (n - 3) / sum(w e^2)`, at least `rho^2 / sum(w e^2)`.
+
+- `k` is used when the fit is valid, `n >= 4` and `|k|` is over `t(n - 3)` standard errors, with `t` the 99.95 %
+  quantile of the t distribution (a two-sided 99.9 % test), the level of the frequency bound (3.5). A `k` that noise
+  could give would add that noise to every offset. The test needs `n - 3 >= 1` degrees of freedom, and `t` is large for
+  small `n`, so no other minimum is set.
+- `k` is held to -0.5 .. +0.5.
+- With `k` in use, every `y` of the fit window and of the look-back store is replaced by `y - k (d - d_ref)`
+  in the fit (3.3), the runs test (3.4), the best sample (3.6) and the prediction miss of 1.1. The line is then the
+  offset at the smallest delay, the one with the least extra wait.
+- `k` is estimated at every fit, from the whole window before trimming, and `d_ref` is the smallest delay of that
+  window as well. The line is fitted again with it.
+
 ### 3.4 Window trimming by a runs test
 
 A line that fits the window well leaves residuals whose signs alternate at random. When the oscillator wandered

@@ -127,6 +127,12 @@ This follows SPEC 1-3.
   regression's standard deviation + the time since its newest sample x (skew + 1 ppm). The exception is a
   sample whose offset is off the regression's line by more than that again. Then the path or the server has
   changed, and that must show.
+- The regression estimates the asymmetry of the delay jitter from the residuals of its line against the sample
+  delays and takes it out of the offsets (SPEC 3.3a). A path that waits longer one way, such as a Wi-Fi link that
+  stalls its queue, leans every offset by that share of the extra delay.
+  The limit of -0.5 .. +0.5 is the documented range of the `asymmetry` option of chrony. The test uses the 99.95 %
+  quantile of Student's t, a two-sided 99.9 % test, as the frequency bound does (SPEC 3.5): noise then adds a lean to
+  the offsets in about 1 of 1000 fits.
 - `filter: N` on a server (0 means off, up to 16) collects the samples of N polls, counting missed polls, and
   makes one sample from them for the regression (SPEC 2.5). It takes their median offset, detrended at the
   model's frequency, with a standard error from the median absolute deviation. Filtered samples made before the

@@ -185,6 +185,56 @@ TEST_CASE("estimator: the weights favour samples near the window's best distance
   CHECK_NEAR(noisy.slope_ppm(), 100.0 * quiet.slope_ppm(), 1e-6);
 }
 
+namespace {
+// n samples 16 s apart on y = k * (delay - 200) + noise: delays of 200 µs and up (exponential, mean excess spread_us),
+// the offsets leaning with them.
+BasicRegression<64> leaning(int n, double k, double noise_us, uint64_t seed, double spread_us = 150.0) {
+  BasicRegression<64> r;
+  test_util::TestRng rng(seed);
+  for (int i = 0; i < n; i++) {
+    const double delay = 200.0 - spread_us * std::log((double(rng.next_u32()) + 1.0) / 4294967297.0);
+    r.add(int64_t(i) * 16 * S, k * (delay - 200.0) + noise_us * rng.normal(), delay / 2.0 + 5.0, delay);
+  }
+  r.fit(0.0, 1.0, 64);
+  return r;
+}
+}  // namespace
+
+TEST_CASE("estimator: the lean of the offsets with their delay is estimated and taken out (SPEC 3.3a)") {
+  for (const double k : {-0.4, -0.1, 0.25, 0.45}) {
+    const BasicRegression<64> r = leaning(48, k, 5.0, 11);
+    CHECK_NEAR(r.asymmetry(), k, 0.05);
+    // The line is the offset at the smallest delay in the window, which is the true offset of 0 plus the lean.
+    CHECK(std::fabs(r.predict(47 * 16 * S) - k * (r.min_delay_us() - 200.0)) < 3.0);
+    CHECK_NEAR(r.adjusted_y(100.0, r.min_delay_us()), 100.0, 1e-12);
+    CHECK_NEAR(r.adjusted_y(100.0, r.min_delay_us() + 400.0), 100.0 - 400.0 * r.asymmetry(), 1e-9);
+  }
+}
+
+TEST_CASE("estimator: offsets that do not lean with their delay are left as they are (SPEC 3.3a)") {
+  for (uint64_t seed = 1; seed <= 20; seed++)
+    CHECK(leaning(48, 0.0, 5.0, seed).asymmetry() == 0.0);
+}
+
+TEST_CASE("estimator: the asymmetry is held to -0.5 .. 0.5 (SPEC 3.3a)") {
+  CHECK(leaning(48, 0.9, 5.0, 11).asymmetry() == 0.5);
+  CHECK(leaning(48, -0.9, 5.0, 11).asymmetry() == -0.5);
+}
+
+TEST_CASE("estimator: clearing the regression drops the asymmetry (SPEC 3.3a)") {
+  BasicRegression<64> r = leaning(48, 0.4, 5.0, 11);
+  CHECK(r.asymmetry() != 0.0);
+  r.clear();
+  CHECK(r.asymmetry() == 0.0);
+  CHECK_NEAR(r.adjusted_y(100.0, 900.0), 100.0, 1e-12);
+}
+
+TEST_CASE("estimator: the asymmetry needs 4 samples, 3 are not enough (SPEC 3.3a)") {
+  // Delays 30 ms apart, so that one degree of freedom is enough for a significant lean.
+  CHECK(leaning(3, 0.4, 0.0, 11, 30000.0).asymmetry() == 0.0);
+  CHECK_NEAR(leaning(4, 0.4, 0.0, 11, 30000.0).asymmetry(), 0.4, 0.05);
+}
+
 TEST_CASE("estimator: a window that wandered is trimmed from the oldest end by the runs test (SPEC 3.4)") {
   // 40 samples 16 s apart: the older 20 on a line 1 ppm steeper (the oscillator wandered), the newer 20 on y = 0.
   BasicRegression<64> r;
@@ -358,4 +408,25 @@ TEST_CASE("sample: the error bound is half of both delays plus both dispersions"
   s.delay_us = 500.0;
   s.dispersion_us = 7.0;
   CHECK(sample_error_bound_us(s) == 1000.0 + 300.0 + 250.0 + 7.0);
+}
+
+TEST_CASE("estimator: the statistics hand out the offset of a sample without its lean (SPEC 3.3a)") {
+  Estimator e;
+  e.configure(0, 6);
+  test_util::TestRng rng(11);
+  for (int i = 0; i < 48; i++) {
+    Sample s;
+    s.raw = int64_t(i) * 16 * S;
+    s.delay_us = 200.0 - 150.0 * std::log((double(rng.next_u32()) + 1.0) / 4294967297.0);
+    s.y_us = 0.3 * (s.delay_us - 200.0) + 5.0 * rng.normal();
+    s.dispersion_us = 2.0;
+    e.add(s, 1000.0, 2.0, 0.0, 1.0);
+  }
+  CHECK_NEAR(e.regression().asymmetry(), 0.3, 0.05);
+  Sample probe;
+  probe.y_us = 100.0;
+  probe.delay_us = e.regression().min_delay_us() + 400.0;
+  CHECK_NEAR(e.adjusted_y(probe), 100.0 - 400.0 * e.regression().asymmetry(), 1e-9);
+  probe.delay_us = e.regression().min_delay_us();
+  CHECK_NEAR(e.adjusted_y(probe), 100.0, 1e-12);
 }

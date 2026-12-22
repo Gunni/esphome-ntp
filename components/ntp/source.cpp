@@ -322,7 +322,7 @@ void Source::enter_statistics_(const Sample &s, const ModelSnapshot &model, int6
   // The jitter is the fit's residual sd: what a prediction scatters by. The sample's distance (half its delay)
   // would hide the oscillator's wander; it stands in only while the fit has fewer than 3 samples.
   const double jitter = r.size() >= 3 && r.fitted() ? r.sd_us() : s.dispersion_us + s.delay_us / 2.0;
-  const double z = (s.y_us - y_pred) / jitter;
+  const double z = (this->stats_.adjusted_y(s) - y_pred) / jitter;
   // A running mean of the signed misses: noise averages out, a wandering oscillator keeps missing one way.
   const double clipped = z > BIAS_CLIP ? BIAS_CLIP : z < -BIAS_CLIP ? -BIAS_CLIP : z;
   this->prediction_bias_ += BIAS_GAIN * (clipped - this->prediction_bias_);
