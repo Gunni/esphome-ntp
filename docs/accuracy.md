@@ -163,30 +163,60 @@ off. Set `CHRONYD=` to use it.
 The results below are for our code at c415932 and at 7bf2fd8, on 2026-12-04. 7bf2fd8 added maxslewrate 1/12,
 the slew re-plan and the fuzzed reference time. They use chronyd 4.8, clknetsim f2ea05b and seed 101:
 
-| chrony's scenario | chronyd: rms / max (µs) | ours c415932 | ours 7bf2fd8 | ours 7bf2fd8, crystal at 0 ppm (chronyd then) |
-| --- | --- | --- | --- | --- |
-| defaults | 102 / 216 | 78 / 197 | 78 / 192 | 102 / 215 (102 / 216) |
-| largetimeoffset± | 108 / 215 | 74 / 129 | 74 / 129 | |
-| externalstep± | 126-135 / 279-294 | 73 / 127 | 73 / 127 | |
-| largejitter | 14460 / 49787 | 13580 / 50816 | 14019 / 50659 | |
-| largewander | 148 / 537 | 159 / 621 | 159 / 600 | 145 / 504 (148 / 537) |
-| sourceselection1, 2 | 108, 103 / 148, 137 | 204, 204 / 251, 254 | 203, 212 / 264, 282 | 111 / 162 (108 / 148) |
-| asymjitter | 54 / 199 | 150 / 516 | 165 / 697 | 200 / 718 (54 / 199) |
-| intermittent | 311 / 878 | 324 / 879 | 338 / 854 | 335 / 881 (311 / 878) |
-| packetloss | 68 / 120 | 153 / 226 | 160 / 241 | 37 / 73 (37 / 71) |
+| chrony's scenario | chronyd: rms / max (µs) | ours c415932 | ours 7bf2fd8 | ours ec50eeb | ours with the asymmetry estimate | ours 7bf2fd8, crystal at 0 ppm (chronyd then) |
+| --- | --- | --- | --- | --- | --- | --- |
+| defaults | 102 / 216 | 78 / 197 | 78 / 192 | 85 / 189 | 85 / 189 | 102 / 215 (102 / 216) |
+| largetimeoffset± | 108 / 215 | 74 / 129 | 74 / 129 | 83 / 134 | 83 / 134 |  |
+| externalstep± | 126-135 / 279-294 | 73 / 127 | 73 / 127 | 82 / 134 | 82 / 134 |  |
+| largejitter | 14460 / 49787 | 13580 / 50816 | 14019 / 50659 | 20994 / 69082 | 20994 / 69082 |  |
+| largewander | 148 / 537 | 159 / 621 | 159 / 600 | 199 / 754 | 199 / 754 | 145 / 504 (148 / 537) |
+| sourceselection1, 2 | 108, 103 / 148, 137 | 204, 204 / 251, 254 | 203, 212 / 264, 282 | 177, 181 / 235, 240 | 177, 181 / 235, 240 | 111 / 162 (108 / 148) |
+| asymjitter | 54 / 199 | 150 / 516 | 165 / 697 | 247 / 560 | 100 / 204 | 200 / 718 (54 / 199) |
+| intermittent | 311 / 878 | 324 / 879 | 338 / 854 | 291 / 676 | 291 / 676 | 335 / 881 (311 / 878) |
+| packetloss | 68 / 120 | 153 / 226 | 160 / 241 | 148 / 237 | 148 / 237 | 37 / 73 (37 / 71) |
 
-| simulator's scenario | chronyd: \|err\| p50 / p95 (µs) | ours c415932, same port | ours 7bf2fd8, same port | ours ntp_sim c415932 / 7bf2fd8 |
-| --- | --- | --- | --- | --- |
-| eth_1 | 10 / 31 | 16 / 48 (mean +18) | 17 / 48 (mean +18) | 11 / 31, 11 / 31 |
-| eth_3 | 15 / 38 | 34 / 63 (mean -33) | 34 / 62 (mean -33) | 15 / 32, 15 / 33 |
-| wifi_1 | 430 / 702 | 436 / 701 | 444 / 699 | 384 / 882, 384 / 882 |
-| wifi_3 | 272 / 870 | 289 / 797 | 289 / 793 | 298 / 912, 281 / 767 |
-| eth_falseticker | 12 / 36 | 23 / 53 | 23 / 51 | 14 / 38, 17 / 35 |
-| eth_holdover (drift 1 h after) | 12 / 31 (+523) | 16 / 50 (+513) | 15 / 49 (+515) | 11 / 29 (+563), 10 / 27 (+568) |
-| wifi_holdover (drift 1 h after) | 488 / 938 (-237) | 290 / 609 (-244) | 292 / 609 (-306) | 98 / 281 (+108), 100 / 281 (+64) |
-| eth_kod (no KoD) | 9 / 22 | 20 / 36 | 21 / 37 | 9 / 22, 9 / 22 |
-| eth_saved_freq | 11 / 28 | - | - | 10 / 25, 10 / 26 |
-| wifi_boot_stalls | 142 / 301 (mean +21) | 359 / 409 (mean +358) | 467 / 507 (mean +444) | 621 / 797, 525 / 775 |
+| simulator's scenario | chronyd: \|err\| p50 / p95 (µs) | ours c415932, same port | ours 7bf2fd8, same port | ours ec50eeb, same port | ours with the asymmetry estimate, same port | ours ntp_sim c415932 / 7bf2fd8 |
+| --- | --- | --- | --- | --- | --- | --- |
+| eth_1 | 10 / 31 | 16 / 48 (mean +18) | 17 / 48 (mean +18) | 20 / 53 (mean +19) | 20 / 53 (mean +19) | 11 / 31, 11 / 31 |
+| eth_3 | 15 / 38 | 34 / 63 (mean -33) | 34 / 62 (mean -33) | 27 / 63 (mean -31) | 27 / 63 (mean -31) | 15 / 32, 15 / 33 |
+| wifi_1 | 430 / 702 | 436 / 701 | 444 / 699 | 508 / 801 | 508 / 801 | 384 / 882, 384 / 882 |
+| wifi_3 | 272 / 870 | 289 / 797 | 289 / 793 | 400 / 827 (mean +286) | 397 / 827 (mean +284) | 298 / 912, 281 / 767 |
+| eth_falseticker | 12 / 36 | 23 / 53 | 23 / 51 | 24.3 / 56.3 (mean +23.1) | 24.3 / 56.3 (mean +23.2) | 14 / 38, 17 / 35 |
+| eth_holdover (drift 1 h after) | 12 / 31 (+523) | 16 / 50 (+513) | 15 / 49 (+515) | 13 / 53 (+509) | 13 / 53 (+509) | 11 / 29 (+563), 10 / 27 (+568) |
+| wifi_holdover (drift 1 h after) | 488 / 938 (-237) | 290 / 609 (-244) | 292 / 609 (-306) | 341 / 571 (-241) | 341 / 571 (-241) | 98 / 281 (+108), 100 / 281 (+64) |
+| eth_kod (no KoD) | 9 / 22 | 20 / 36 | 21 / 37 | 19 / 37 (mean +19) | 20 / 37 (mean +19) | 9 / 22, 9 / 22 |
+| eth_saved_freq | 11 / 28 | - | - | - | - | 10 / 25, 10 / 26 |
+| wifi_boot_stalls | 142 / 301 (mean +21) | 359 / 409 (mean +358) | 467 / 507 (mean +444) | 635 / 669 (mean +606) | 500 / 809 (mean +532) | 621 / 797, 525 / 775 |
+
+The columns at ec50eeb (main) and with the asymmetry estimate (SPEC 3.3a) were measured for this table, each from a
+fresh build; the older columns at c415932 and 7bf2fd8 are not comparable with them row by row. Only eth_falseticker
+shows decimals: its two columns agree to the whole microsecond, so one decimal tells them apart. The requests per hour
+of the same runs:
+
+| scenario | chronyd | ours ec50eeb | ours with the asymmetry estimate |
+| --- | --- | --- | --- |
+| defaults | 13.68 | 11.88 | 11.88 |
+| largetimeoffset- | 13.68 | 11.88 | 11.88 |
+| largetimeoffset+ | 13.68 | 11.88 | 11.88 |
+| externalstep- | 15.48 | 11.88 | 11.88 |
+| externalstep+ | 15.12 | 11.88 | 11.88 |
+| largejitter | 13.32 | 11.88 | 11.88 |
+| largewander | 56.52 | 51.84 | 51.84 |
+| sourceselection1 | 64.8 | 61.92 | 61.92 |
+| sourceselection2 | 65.52 | 61.92 | 61.92 |
+| sourceselection3 | 64.8 | 62.64 | 62.64 |
+| asymjitter | 7.09 | 4.68 | 6.62 |
+| intermittent | 5.9 | 4.36 | 4.36 |
+| packetloss | 14.58 | 10.98 | 10.98 |
+| eth_1 | 58.5 | 58.33 | 58.33 |
+| eth_3 | 176 | 175.67 | 175.67 |
+| wifi_1 | 59 | 58.83 | 58.83 |
+| wifi_3 | 176.83 | 175.17 | 175.17 |
+| eth_falseticker | 175.83 | 175.5 | 175.67 |
+| eth_holdover | 119.33 | 118.89 | 118.89 |
+| wifi_holdover | 60.44 | 59.78 | 59.78 |
+| eth_kod | 339.5 | 338.5 | 338.5 |
+| wifi_boot_stalls | 328 | 323 | 324 |
 
 What the comparison shows:
 
@@ -195,7 +225,11 @@ What the comparison shows:
   lags the model by about one second of the crystal's error: +18 µs at +20 ppm, -33 µs at -35 ppm, and +98 µs
   at 100 ppm. With the crystal at 0 ppm ours matches chronyd, as the table's last column shows (eth_1:
   10 / 32 µs against 10 / 31 µs). ntp_sim, which measures the model, matches it too.
-- asymjitter stays worse at 0 ppm (rms 200 µs against 54 µs). chronyd estimates the asymmetry of the jitter
-  from the regression and corrects the offsets for it. Ours has no such correction.
-- In wifi_boot_stalls, ours ends some 400 µs further from the truth than chronyd, with both on the stratum-1
-  servers. This is not explained yet.
+- asymjitter: with the asymmetry estimate the rms is 99.6 µs, from 247.3 µs without it, and 54.4 µs for chronyd. The
+  estimate is used only when its t statistic is over the 99.95 % quantile (a two-sided 99.9 % test), so a window with
+  few samples or little spread in the delays keeps k at 0. The rest of the gap to chronyd is not explained.
+- In wifi_boot_stalls, ours ends at +532 µs mean error with the estimate, from +606 µs without it, against +21 µs for
+  chronyd, with both on the stratum-1 servers. The gap is not explained. Dropping a reply whose round trip is over 3 s,
+  the default of the `maxdelay` option of chrony, is not done. Counted as a spike it gives 342 requests per hour,
+  against 328 for chronyd. Counted as a reply without a sample it gives 303 requests per hour and a mean error of +653
+  µs.
