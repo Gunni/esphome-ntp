@@ -15,6 +15,11 @@
 #   clknetsim  tests/clknetsim/run.py: the host builds as nodes of clknetsim, the simulator
 #              behind chrony's tests, against chronyd; scenarios and pass limits ported from chrony's
 #              test/simulation. clknetsim is fetched at the commit pinned in run.py. About 10 min.
+#   gates      release gates 1 and 2: tests/clknetsim/baseline_gate.py compares the p95 of the clock error with
+#              the numbers of a base commit (tests/clknetsim/gate_base.json), and the NTP requests per hour
+#              with those of chronyd. The step that fetches and builds has network access. The gate itself
+#              runs in a network namespace that has only a loopback interface. Gate 3 is the other jobs, gate 4
+#              is the licence check in tests/lint.py.
 # The same commands run locally: see docs/dev/testing.md.
 #
 # chronyd is the version the code and the tests cite (chrony 4.8), built from its release tarball, pinned by
@@ -33,7 +38,7 @@ on:
       area:
         description: "Which job(s) to run"
         type: choice
-        options: [all, lint, unit, host, compile, clknetsim]
+        options: [all, lint, unit, host, compile, clknetsim, gates]
         default: all
 
 concurrency:
@@ -281,3 +286,60 @@ jobs:
             ccache-host-${{ hashFiles('tests/requirements.txt') }}-
       - name: clknetsim scenarios (chrony's test/simulation, ported)
         run: python3 tests/clknetsim/run.py
+
+  gates:
+    if: ${{ !inputs.area || inputs.area == 'all' || inputs.area == 'gates' }}
+    # The Ubuntu release stays the same when GitHub moves the ubuntu-latest label.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CHRONYD: /home/runner/chrony/chronyd   # built below; set, so a missing chronyd fails instead of SKIPPED
+      CCACHE_MAXSIZE: 300M
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: tests/requirements.txt
+      - name: Install ESPHome and ccache
+        run: |
+          python -m pip install -r tests/requirements.txt
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ccache libssl-dev
+      - name: Build chronyd ${{ env.CHRONY_VERSION }}
+        # From the release tarball, checked against the pinned SHA-256, as in the host job.
+        run: |
+          mkdir -p "$RUNNER_TEMP/chrony-src" "$(dirname "$CHRONYD")"
+          cd "$RUNNER_TEMP/chrony-src"
+          curl -fsSL -o chrony.tar.gz "https://chrony-project.org/releases/chrony-${CHRONY_VERSION}.tar.gz"
+          echo "${CHRONY_SHA256}  chrony.tar.gz" | sha256sum -c -
+          tar xzf chrony.tar.gz --strip-components=1
+          ./configure --disable-nts --without-nettle --without-gnutls --without-nss --without-tomcrypt --without-seccomp \
+            --without-libcap --disable-readline --disable-privdrop
+          make -j"$(nproc)" chronyd
+          cp chronyd "$CHRONYD"
+          version=$("$CHRONYD" --version)
+          echo "$version"
+          grep -q "version ${CHRONY_VERSION} " <<< "$version"
+      - name: ccache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/esphome/host/ccache
+          key: ccache-host-${{ hashFiles('tests/requirements.txt') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ccache-host-${{ hashFiles('tests/requirements.txt') }}-
+      - name: Fetch clknetsim and build the host builds
+        run: python3 tests/clknetsim/baseline.py --build-only
+      - name: Gates 1 and 2, without network
+        # A new network namespace has no interface but a loopback one, which is brought up before the gate
+        # runs as the runner user again.
+        run: |
+          sudo env PATH="$PATH" HOME="$HOME" LD_LIBRARY_PATH="${LD_LIBRARY_PATH-}" unshare --net -- sh -c '
+            ip link set lo up
+            exec setpriv --reuid "$0" --regid "$1" --clear-groups -- \
+              python3 tests/clknetsim/baseline_gate.py --base-file tests/clknetsim/gate_base.json --tip . --no-build \
+                --chronyd "$2"
+          ' "$(id -u)" "$(id -g)" "$CHRONYD"
