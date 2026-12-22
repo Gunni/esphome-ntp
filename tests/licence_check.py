@@ -111,7 +111,6 @@ REFERENCE = (
     "components/gps_pps/README.md",
     "components/ntp_server/README.md",
     "docs/accuracy.md",
-    "docs/dev/gates-v0.1.0.md",  # the release gates: chronyd is their yardstick
     "docs/standards.md",
     "docs/dev/design.md",
     "docs/dev/testing.md",
