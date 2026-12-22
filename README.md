@@ -69,7 +69,6 @@ time:
 | [Testing](docs/dev/testing.md) | Every test suite and how to run it |
 | [Concurrency](docs/dev/CONCURRENCY.md) | Which context runs which code, and how shared state is protected |
 | [Clean-room spec](docs/dev/cleanroom/SPEC.md) | The behaviour spec that the client core was written from. See also its [interface](docs/dev/cleanroom/INTERFACE.md) and [brief](docs/dev/cleanroom/IMPLEMENTER_BRIEF.md) |
-| [Release gates](docs/dev/gates-v0.1.0.md) | The checks that v0.1.0 must pass before release |
 | [TODO](TODO.md) | Open work |
 
 ---
