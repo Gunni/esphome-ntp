@@ -22,6 +22,7 @@
   python3 esphome-ntp/tests/clknetsim/baseline.py --no-ours       chronyd only (no ESPHome builds)
   python3 esphome-ntp/tests/clknetsim/baseline.py --json out.json the numbers, for comparing two commits
   python3 esphome-ntp/tests/clknetsim/baseline.py -j 4            4 simulations at a time (default: half the CPUs)
+  python3 esphome-ntp/tests/clknetsim/baseline.py --build-only    fetch and build only; --no-build then needs no network
 
 Two sets of scenarios, each run with the same network, clocks and seed for every client:
 
@@ -648,6 +649,11 @@ def main() -> int:
         "--no-build", action="store_true", help="reuse the host builds that exist"
     )
     ap.add_argument(
+        "--build-only",
+        action="store_true",
+        help="fetch clknetsim and build the host builds, then stop",
+    )
+    ap.add_argument(
         "--keep",
         action="store_true",
         help="keep every run's logs in build/clknetsim/baseline/run/",
@@ -714,6 +720,8 @@ def main() -> int:
                 configs[name] = body
         if not build_ours(esphome, configs, args.no_build):
             return 1
+    if args.build_only:
+        return 0
     whos = ([] if args.no_chronyd else ["chronyd"]) + (["ours"] if ours else [])
     results: dict = {"chronyd": version, "chrony": {}, "sim": {}}
 

@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Release gates 1 and 2 (docs/dev/gates-v0.1.0.md): a tree's accuracy against a base commit's, and its traffic
-against chronyd's, in the same simulated networks.
+"""Release gates 1 and 2: the accuracy of a tree compared with a base commit, and its traffic compared with
+chronyd, in the same simulated networks.
 
-  python3 tests/clknetsim/baseline_gate.py --base 8790fe5 --tip 8cb95a3 --chronyd <chrony-4.8>/chronyd
-  python3 tests/clknetsim/baseline_gate.py --base 8790fe5 --chronyd ... --only defaults,eth_1 -j 8
+  python3 tests/clknetsim/baseline.py --build-only      fetch and build: the only step that needs the network
+  python3 tests/clknetsim/baseline_gate.py --base-file tests/clknetsim/gate_base.json --tip . --no-build
+  python3 tests/clknetsim/baseline_gate.py --base ec50eeb --tip HEAD --chronyd <chrony-4.8>/chronyd
+  python3 tests/clknetsim/baseline_gate.py --base ec50eeb --chronyd ... --only defaults,eth_1 -j 8
   python3 tests/clknetsim/baseline_gate.py --base <tree> --tip . --chronyd ...   trees on disk, as they are
 
   gate 1  p95 of |error| at the tip <= 1.5x that at the base, per scenario (ours against ours): chrony's
@@ -11,6 +13,10 @@ against chronyd's, in the same simulated networks.
           (tests/run.py --only sim, which measures the model, not the system clock).
   gate 2  NTP requests per hour at the tip <= chronyd's in the same scenario (chronyd with our client's
           defaults; chrony's test configuration, chronyd-test, is shown for reference).
+
+--base-file is a file of base numbers (tests/clknetsim/gate_base.json): the p95 of |error| per scenario and the
+commit they were measured at. --base measures a base instead, and keeps its numbers as <label>.json in the work
+folder, in the same format.
 
 --base and --tip each name a commit of this repo (exported with `git archive` into the work folder) or a
 folder holding a tree. Both trees run this checkout's tests/clknetsim/baseline.py, so the two are measured
@@ -21,9 +27,11 @@ the same chronyd, clknetsim and ESPHome.
 Needs what baseline.py needs, in each tree: Linux, ESPHome ($ESPHOME or --esphome) for the host builds of ours,
 CMake and a C++17 compiler (ntp_sim), and network access the first time (run.py fetches clknetsim). chronyd is
 --chronyd, else $CHRONYD, else the one on PATH; the gates were measured with chronyd built from the 4.8 tarball.
+--no-build reuses the host builds that baseline.py --build-only made, so the run needs no network.
 
 Prints both gates as Markdown tables and exits 1 if a scenario fails. The logs and each tree's numbers
-(baseline.py's --json) are kept in the work folder (default build/gates/).
+(baseline.py's --json) are kept in the work folder (default build/gates/). A scenario that has a number on only
+one side of a comparison fails too. Only a scenario whose host build baseline.py does not port is left out.
 """
 
 from __future__ import annotations
@@ -46,11 +54,12 @@ LIMIT = 1.5  # gate 1: the tip's p95 may be at most this times the base's
 SETS = {"chrony": "clknetsim, chrony's", "sim": "clknetsim, simulator's port"}
 
 
-def tree_of(spec: str, work: Path) -> tuple[str, Path]:
-    """A label and the tree for --base / --tip: a folder as it is, or a commit exported into the work folder."""
+def tree_of(spec: str, work: Path) -> tuple[str, str | None, Path]:
+    """The label, the commit (None for a folder) and the tree for --base / --tip: a folder as it is, or a commit
+    exported into the work folder."""
     if Path(spec).is_dir():
         path = Path(spec).resolve()
-        return path.name, path
+        return path.name, None, path
     sha = subprocess.run(
         ["git", "-C", str(ROOT), "rev-parse", "--verify", f"{spec}^{{commit}}"],
         capture_output=True, text=True, check=True,
@@ -66,7 +75,7 @@ def tree_of(spec: str, work: Path) -> tuple[str, Path]:
         ).stdout  # fmt: skip
         with tarfile.open(fileobj=io.BytesIO(tar)) as t:
             t.extractall(path, filter="data")
-    return label, path
+    return label, sha, path
 
 
 def run_logged(cmd: list[str], cwd: Path, env: dict[str, str], log: Path) -> int:
@@ -107,7 +116,7 @@ def measure(
     if copied:  # this checkout's baseline.py, beside the tree's run.py
         script = script.with_name("baseline_gate_run.py")
         shutil.copyfile(ours, script)
-    numbers = args.work / f"{label}.json"
+    numbers = args.work / f"{label}-baseline.json"
     cmd = [
         sys.executable,
         str(script.relative_to(tree)),
@@ -117,6 +126,7 @@ def measure(
         str(numbers),
     ]
     cmd += ["--only", args.only] if args.only else []
+    cmd += ["--no-build"] if args.no_build else []
     cmd += [] if chronyd else ["--no-chronyd"]
     try:
         rc = run_logged(cmd, tree, env, args.work / f"{label}-baseline.log")
@@ -139,9 +149,29 @@ def fmt(v: float | None, digits: int = 1) -> str:
     return f"{v:.{digits}f}"
 
 
-def report(base_label: str, tip_label: str, base: tuple[dict, dict], tip: tuple[dict, dict],
-           names: set[str]) -> bool:  # fmt: skip
-    """Prints both gates as Markdown tables; True when every scenario with a number passes."""
+def p95s(baseline: dict, sims: dict) -> dict[str, dict[str, float]]:
+    """The p95 of |error| per scenario and set: ours under clknetsim (the two sets of baseline.py) and ntp_sim."""
+    out: dict[str, dict[str, float]] = {"chrony": {}, "sim": {}, "ntp_sim": {}}
+    for kind in ("chrony", "sim"):
+        for name, res in baseline[kind].items():
+            if (ours := res.get("ours")) and ours.get("p95") is not None:
+                out[kind][name] = round(ours["p95"], 3)
+    out["ntp_sim"] = {name: round(res["p95"], 3) for name, res in sims.items()}
+    return out
+
+
+def save(path: Path, commit: str | None, measured: tuple[dict, dict]) -> dict:
+    """Writes the p95 numbers of a base in the format of --base-file, with the commit they were measured at."""
+    numbers = ({"commit": commit} if commit else {}) | p95s(*measured)
+    path.write_text(json.dumps(numbers, indent=1) + "\n", encoding="utf-8")
+    return numbers
+
+
+def report(
+    base_label: str, tip_label: str, base: dict, tip: tuple[dict, dict], names: set[str]
+) -> bool:
+    """Prints both gates as Markdown tables; True when every scenario passes."""
+    tip_p95 = p95s(*tip)
     g1 = [
         f"| scenario | set | {base_label} p95 µs | {tip_label} p95 µs | limit ({LIMIT:g}x) µs | ratio | result |",
         "|" + " --- |" * 7,
@@ -152,50 +182,73 @@ def report(base_label: str, tip_label: str, base: tuple[dict, dict], tip: tuple[
     ]
     failed = []
 
-    def gate1(name: str, kind: str, b: dict | None, t: dict | None) -> None:
-        if not (b and t and b.get("p95") is not None and t.get("p95") is not None):
-            g1.append(
-                f"| {name} | {kind} | {fmt(b and b.get('p95'))} | {fmt(t and t.get('p95'))} | - | - | n/a |"
+    def wanted(name: str) -> bool:
+        return not names or name in names
+
+    def gate1(name: str, kind: str, b: float | None, t: float | None) -> None:
+        cells = f"| {name} | {kind} | {fmt(b)} | {fmt(t)} |"
+        if b is None or t is None:
+            failed.append(
+                f"gate 1: {name} ({kind}): no number "
+                + ("in the base" if b is None else "at the tip")
             )
+            g1.append(f"{cells} - | - | FAIL |")
             return
-        ratio = t["p95"] / b["p95"] if b["p95"] > 0 else math.inf
-        ok = t["p95"] <= LIMIT * b["p95"]
+        ratio = t / b if b > 0 else math.inf
+        ok = t <= LIMIT * b
         if not ok:
             failed.append(f"gate 1: {name} ({kind})")
-        g1.append(f"| {name} | {kind} | {fmt(b['p95'])} | {fmt(t['p95'])} | {fmt(LIMIT * b['p95'])} | "
-                  f"{fmt(ratio, 2)} | {'PASS' if ok else 'FAIL'} |")  # fmt: skip
+        g1.append(
+            f"{cells} {fmt(LIMIT * b)} | {fmt(ratio, 2)} | {'PASS' if ok else 'FAIL'} |"
+        )
 
     def gate2(name: str, kind: str, res: dict) -> None:
         t, c, ct = res.get("ours"), res.get("chronyd"), res.get("chronyd-test")
-        cells = f"| {name} | {kind} | {fmt(t and t.get('requests_h'))} | {fmt(c and c.get('requests_h'))} | "
-        cells += f"{fmt(ct and ct.get('requests_h'))} |"
-        if not (t and c and "requests_h" in t and "requests_h" in c):
-            g2.append(cells + " n/a |")
+        ours, chronyd = (t or {}).get("requests_h"), (c or {}).get("requests_h")
+        cells = f"| {name} | {kind} | {fmt(ours)} | {fmt(chronyd)} | {fmt((ct or {}).get('requests_h'))} |"
+        if ours is None or chronyd is None:
+            failed.append(
+                f"gate 2: {name} ({kind}): no number for "
+                + ("ours" if ours is None else "chronyd")
+            )
+            g2.append(cells + " FAIL |")
             return
-        ok = t["requests_h"] <= c["requests_h"] + 1e-9
+        ok = ours <= chronyd + 1e-9
         if not ok:
             failed.append(f"gate 2: {name} ({kind})")
         g2.append(cells + (" PASS |" if ok else " FAIL |"))
 
     for kind, label in SETS.items():
-        for name, res in tip[0].get(kind, {}).items():
+        results = tip[0][kind]
+        left_out = {
+            n
+            for n, res in results.items()
+            if "ours" not in res and res.get("not_ported")
+        }
+        for name in sorted(set(base[kind]) | set(tip_p95[kind]) | set(results)):
+            if wanted(name) and name not in left_out:
+                gate1(name, label, base[kind].get(name), tip_p95[kind].get(name))
+        for name, res in results.items():
+            if wanted(name) and name not in left_out:
+                gate2(name, label, res)
+    for name in sorted(set(base["ntp_sim"]) | set(tip_p95["ntp_sim"])):
+        if wanted(name):
             gate1(
                 name,
-                label,
-                base[0].get(kind, {}).get(name, {}).get("ours"),
-                res.get("ours"),
+                "ntp_sim (model)",
+                base["ntp_sim"].get(name),
+                tip_p95["ntp_sim"].get(name),
             )
-            gate2(name, label, res)
-    sims = [n for n in base[1] if n in tip[1]] + [n for n in tip[1] if n not in base[1]]
-    for name in sims:
-        if not names or name in names:
-            gate1(name, "ntp_sim (model)", base[1].get(name), tip[1].get(name))
     print(f"\nchronyd: {tip[0].get('chronyd', '-')}\n")
     print("Gate 1: performance\n")
     print("\n".join(g1))
     print("\nGate 2: packets\n")
     print("\n".join(g2))
     print()
+    for kind in SETS:
+        for name, res in tip[0][kind].items():
+            if "ours" not in res and res.get("not_ported"):
+                print(f"{name}: left out, {res['not_ported']}")
     for f in failed:
         print(f"FAIL {f}")
     print("FAILED" if failed else "PASSED")
@@ -206,13 +259,24 @@ def main() -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    ap.add_argument(
-        "--base", required=True, help="the base: a commit of this repo, or a folder"
+    group = ap.add_mutually_exclusive_group(required=True)
+    group.add_argument(
+        "--base", help="measure the base: a commit of this repo, or a folder"
+    )
+    group.add_argument(
+        "--base-file",
+        type=Path,
+        help="the base numbers, as tests/clknetsim/gate_base.json",
     )
     ap.add_argument(
         "--tip",
         default="HEAD",
         help="the tree measured: a commit or a folder (default: HEAD)",
+    )
+    ap.add_argument(
+        "--no-build",
+        action="store_true",
+        help="reuse the host builds that baseline.py --build-only made",
     )
     ap.add_argument("--chronyd", help="chronyd 4.8 (default: $CHRONYD, else PATH)")
     ap.add_argument(
@@ -244,12 +308,20 @@ def main() -> int:
     args.work = args.work.resolve()
     args.work.mkdir(parents=True, exist_ok=True)
 
-    base_label, base_tree = tree_of(args.base, args.work)
-    tip_label, tip_tree = tree_of(args.tip, args.work)
+    tip_label, _, tip_tree = tree_of(args.tip, args.work)
     tip = measure(tip_label, tip_tree, args, env, chronyd=True)
-    base = measure(base_label, base_tree, args, env, chronyd=False)
-    if tip is None or base is None:
+    if tip is None:
         return 1
+    if args.base_file:
+        base = json.loads(args.base_file.read_text(encoding="utf-8"))
+        commit = base.get("commit")
+        base_label = commit[:7] if commit else args.base_file.stem
+    else:
+        base_label, base_commit, base_tree = tree_of(args.base, args.work)
+        measured = measure(base_label, base_tree, args, env, chronyd=False)
+        if measured is None:
+            return 1
+        base = save(args.work / f"{base_label}.json", base_commit, measured)
     names = {n for n in args.only.split(",") if n}
     return 0 if report(base_label, tip_label, base, tip, names) else 1
 
