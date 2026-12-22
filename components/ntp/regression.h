@@ -90,9 +90,13 @@ template<int N> class BasicRegression {
       return;
     }
     this->rho_ = precision_us;
+    this->asym_ = 0.0;
+    this->d_ref_ = this->min_fit_delay_();
     this->compute_weights_();
     int first = 0;
     this->line_ = this->fit_from_(first, prior_slope_ppm);
+    if (this->estimate_asymmetry_())
+      this->line_ = this->fit_from_(first, prior_slope_ppm);
     // SPEC 3.4: trim from the oldest end while the residual signs are too few runs for chance.
     while (this->line_.valid && this->n_ - first > 3 && this->n_ - first > min_samples && this->runs_reject_(first)) {
       first++;
@@ -111,6 +115,8 @@ template<int N> class BasicRegression {
   void clear() {
     this->n_ = 0;
     this->np_ = 0;
+    this->asym_ = 0.0;
+    this->d_ref_ = 0.0;
     this->fitted_ = false;
   }
   // Every stored value moves by us (a leap second, SPEC 3.1).
@@ -124,6 +130,9 @@ template<int N> class BasicRegression {
   }
 
   bool fitted() const { return this->fitted_; }
+  // SPEC 3.3a: k, the share of the extra delay of a sample that its offset leans by, and y with that share removed.
+  double asymmetry() const { return this->asym_; }
+  double adjusted_y(double y_us, double delay_us) const { return y_us - this->asym_ * (delay_us - this->d_ref_); }
   int size() const { return this->n_; }
   double predict(int64_t raw) const { return this->line_.a + this->line_.b * double(raw - this->line_.raw_ref) * 1e-6; }
   double slope_ppm() const { return this->line_.b; }
@@ -151,6 +160,8 @@ template<int N> class BasicRegression {
   // Without a valid slope: SPEC 3.3, 3.5.
   static constexpr double NO_SLOPE_SD_PPM = 2000.0;
   static constexpr double NO_SLOPE_OFFSET_SD_US = 4e6;
+  // SPEC 3.3a: an extra delay moves the offset by at most half of it.
+  static constexpr double MAX_ASYMMETRY = 0.5;
 
   struct Point {
     int64_t raw;
@@ -202,6 +213,51 @@ template<int N> class BasicRegression {
       this->w_[i] *= double(this->n_) / sum;
   }
 
+  double adjusted_(const Point &p) const { return this->adjusted_y(p.y, p.delay); }
+  double min_fit_delay_() const {
+    double m = INFINITY;
+    for (int i = 0; i < this->n_; i++)
+      m = this->fit_[i].delay < m ? this->fit_[i].delay : m;
+    return m;
+  }
+
+  // SPEC 3.3a: k from the residuals of the line against the sample delays, over the whole window with the weights
+  // of 3.2. True when it is significant, so the line has to be fitted again with the offsets adjusted.
+  bool estimate_asymmetry_() {
+    const int n = this->n_;
+    // Three parameters are fitted, so t needs n - 3 >= 1 degrees of freedom.
+    if (n < 4 || !this->line_.valid)
+      return false;
+    double sw = 0.0, swx = 0.0, swd = 0.0;
+    for (int i = 0; i < n; i++) {
+      sw += this->w_[i];
+      swx += this->w_[i] * this->x_of_(this->fit_[i].raw);
+      swd += this->w_[i] * (this->fit_[i].delay - this->d_ref_);
+    }
+    const double xm = swx / sw, dm = swd / sw;
+    double sxx = 0.0, sxd = 0.0, sdd = 0.0, srd = 0.0, srr = 0.0;
+    for (int i = 0; i < n; i++) {
+      const double dx = this->x_of_(this->fit_[i].raw) - xm, dd = this->fit_[i].delay - this->d_ref_ - dm;
+      const double r = this->fit_[i].y - (this->line_.a + this->line_.b * this->x_of_(this->fit_[i].raw));
+      sxx += this->w_[i] * dx * dx;
+      sxd += this->w_[i] * dx * dd;
+      sdd += this->w_[i] * dd * dd;
+      srd += this->w_[i] * r * dd;
+      srr += this->w_[i] * r * r;
+    }
+    // The part of the delays that the line does not explain: without it there is nothing to estimate.
+    const double dd2 = sdd - sxd * sxd / sxx;
+    if (!(dd2 > 0.0))
+      return false;
+    const double k = srd / dd2;
+    double var = (srr - k * k * dd2) / double(n - 3);
+    var = var > this->rho_ * this->rho_ ? var : this->rho_ * this->rho_;
+    if (!(std::fabs(k) > student_t_9995(n - 3) * std::sqrt(var / dd2)))
+      return false;
+    this->asym_ = k < -MAX_ASYMMETRY ? -MAX_ASYMMETRY : k > MAX_ASYMMETRY ? MAX_ASYMMETRY : k;
+    return true;
+  }
+
   double x_of_(int64_t raw) const { return double(raw - this->fit_[this->n_ - 1].raw) * 1e-6; }
 
   // SPEC 3.3 over the fit samples first .. n-1, x in seconds from the newest.
@@ -214,14 +270,14 @@ template<int N> class BasicRegression {
       const double x = this->x_of_(this->fit_[i].raw);
       sw += this->w_[i];
       swx += this->w_[i] * x;
-      swy += this->w_[i] * this->fit_[i].y;
+      swy += this->w_[i] * this->adjusted_(this->fit_[i]);
     }
     const double xm = swx / sw, ym = swy / sw;
     double sxx = 0.0, sxy = 0.0;
     for (int i = first; i < this->n_; i++) {
       const double dx = this->x_of_(this->fit_[i].raw) - xm;
       sxx += this->w_[i] * dx * dx;
-      sxy += this->w_[i] * dx * (this->fit_[i].y - ym);
+      sxy += this->w_[i] * dx * (this->adjusted_(this->fit_[i]) - ym);
     }
     // Three points spread over about a second at least.
     l.valid = m >= 3 && sxx / sw > 0.25;
@@ -232,7 +288,7 @@ template<int N> class BasicRegression {
     if (m > 2) {
       double swr2 = 0.0;
       for (int i = first; i < this->n_; i++) {
-        const double r = this->fit_[i].y - (l.a + l.b * this->x_of_(this->fit_[i].raw));
+        const double r = this->adjusted_(this->fit_[i]) - (l.a + l.b * this->x_of_(this->fit_[i].raw));
         swr2 += this->w_[i] * r * r;
       }
       var = swr2 / sw * double(m) / double(m - 2);
@@ -252,9 +308,10 @@ template<int N> class BasicRegression {
     bool older[N * 2];
     int n_older = 0;
     for (int i = first - 1; i >= 0 && n_older < m; i--)
-      older[n_older++] = this->residual_(this->fit_[i].raw, this->fit_[i].y) > 0.0;
+      older[n_older++] = this->residual_(this->fit_[i].raw, this->adjusted_(this->fit_[i])) > 0.0;
     for (int i = this->np_ - 1; i >= 0 && n_older < m; i--)
-      older[n_older++] = this->residual_(this->past_[i].raw, this->past_[i].y) > 0.0;
+      older[n_older++] =
+          this->residual_(this->past_[i].raw, this->adjusted_y(this->past_[i].y, this->past_[i].delay)) > 0.0;
     int n1 = 0, n2 = 0, runs = 0;
     bool prev = false;
     auto count = [&](bool positive) {
@@ -270,7 +327,7 @@ template<int N> class BasicRegression {
     for (int k = n_older - 1; k >= 0; k--)
       count(older[k]);
     for (int i = first; i < this->n_; i++)
-      count(this->residual_(this->fit_[i].raw, this->fit_[i].y) > 0.0);
+      count(this->residual_(this->fit_[i].raw, this->adjusted_(this->fit_[i])) > 0.0);
     return runs_too_few(n1, n2, runs);
   }
   double residual_(int64_t raw, double y) const { return y - this->predict(raw); }
@@ -285,7 +342,7 @@ template<int N> class BasicRegression {
       const double grown = rd + this->skew_ * double(newest - p.raw) * 1e-6;
       if (!(grown >= best)) {
         best = grown;
-        this->best_ = Best{p.raw, p.y, rd, p.root_delay, p.root_dispersion};
+        this->best_ = Best{p.raw, this->adjusted_(p), rd, p.root_delay, p.root_dispersion};
       }
     }
   }
@@ -325,6 +382,8 @@ template<int N> class BasicRegression {
   Past past_[N]{};
   int np_{0};
   double rho_{1.0};
+  double asym_{0.0};
+  double d_ref_{0.0};
   Line line_{};
   double skew_{NO_SLOPE_SD_PPM};
   Best best_{};

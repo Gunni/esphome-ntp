@@ -98,6 +98,8 @@ class Estimator {
   double predict_y(int64_t raw, const ModelSnapshot &model, int64_t epoch) const;
   // SPEC 2.4. omega_ppm: the wander allowance.
   bool is_spike(const Sample &s, double omega_ppm) const;
+  // The offset of the sample with the asymmetry of the delay jitter removed (SPEC 3.3a), to compare with the fit.
+  double adjusted_y(const Sample &s) const { return this->reg_.adjusted_y(s.y_us, s.delay_us); }
   // SPEC 3.7 test 1.
   bool has_stats() const;
   SourceEstimate estimate(int64_t now, const ModelSnapshot &model, int64_t epoch, const SourceContext &ctx) const;
