@@ -64,8 +64,11 @@ for users' lambdas goes in `ALLOWED_UNUSED`, and an entry there that is no longe
 Last, it runs the licence self-check, `tests/licence_check.py`, which you can also run alone. Add `--diff <base>`
 to check only the lines added since a commit. For each directory it counts how often our files name another
 NTP program, cite its source files, or use its identifiers or configuration words. Hits in our code are listed
-for a person to read. Hits in files that compare against that program, or run it, are only counted. This step
-never fails the lint.
+for a person to read. Hits in files that compare against that program, or run it, are only counted. A hit in our
+code that a person has read and accepted is listed in `ACCEPTED` in `tests/licence_check.py`. Over the whole tree
+the check fails when the hits differ from that list, so a new hit needs a person to read it and add it. With `--diff`
+it only reports.
+This is release gate 4.
 
 ## Against a real chrony
 

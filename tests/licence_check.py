@@ -21,8 +21,11 @@ and only counted; hits in ours are printed, each to be read by a person.
 Our names that look like the other program's, and are known and allowed, are counted apart (ALLOWED):
 plain descriptions of a quantity with its unit, or the common word for a thing.
 
-Report only: it always exits 0 and, as a step of tests/lint.py, never fails it. The numbers are for the
-reviewer and for the pull request.
+Release gate 4: over the whole tree the check exits 1 unless the hits in our files are exactly the ones that
+ACCEPTED lists, by file, kind and text. A new hit, a changed one and a listed hit that is gone all fail. A hit is
+added to ACCEPTED only after a person has read its line and found a behaviour comparison or a name, not text or
+code taken from the other program. The count is a tripwire: swapping one hit for another with the same text
+passes. With --diff the check only reports.
 """
 
 from __future__ import annotations
@@ -79,6 +82,25 @@ ALLOWED = (
 ALLOWED_RE = re.compile(
     r"(?<![A-Za-z0-9])[A-Za-z0-9_]*(?:" + "|".join(ALLOWED) + r")[A-Za-z0-9_]*"
 )
+
+# Hits in our files that a person has read and accepted: path, then "kind text" and the number of hits.
+ACCEPTED: dict[str, dict[str, int]] = {
+    # to-do items that name chrony, chronyd or chronyc as the program a test runs or compares with, one client
+    # configuration line, and one pointer to the table of refclock options in components/gps_pps/README.md
+    "TODO.md": {
+        "program chrony": 4,
+        "program chronyd": 7,
+        "program chronyc": 2,
+        "directive minpoll": 1,
+        "directive maxpoll": 1,
+    },
+    # the chart label naming the server some clients polled
+    "docs/accuracy/chart.py": {"program chronyd": 3},
+    # the comparison with the local mode of chronyd
+    "examples/ntp-server.yaml": {"program chronyd": 1},
+    # a comparison of how packets are counted
+    "tests/glue/test_ntp_client.cpp": {"program chrony": 1},
+}
 
 # Where the other program is compared against, run, cited or licensed: counted, not listed.
 REFERENCE = (
@@ -186,6 +208,24 @@ def scan(lines: list[tuple[str, int, str]]) -> dict[str, Zone]:
     return zones
 
 
+def unaccepted(zones: dict[str, Zone]) -> list[str]:
+    """The differences between the hits in our files and ACCEPTED, one line per file, kind and text."""
+    found: Counter[tuple[str, str]] = Counter()
+    for zone in zones.values():
+        if not zone.reference:
+            found.update(
+                (path, f"{group} {text}") for path, _, group, text in zone.hits
+            )
+    accepted = Counter(
+        {(path, hit): n for path, hits in ACCEPTED.items() for hit, n in hits.items()}
+    )
+    return [
+        f"{path}: {hit}: {found[path, hit]} found, {accepted[path, hit]} accepted"
+        for path, hit in sorted(found.keys() | accepted.keys())
+        if found[path, hit] != accepted[path, hit]
+    ]
+
+
 def print_report(title: str, zones: dict[str, Zone], list_all: bool) -> None:
     groups = list(PATTERNS)
     width = max([len(z) for z in zones] + [len("total (ours)")])
@@ -232,19 +272,20 @@ def print_report(title: str, zones: dict[str, Zone], list_all: bool) -> None:
     print(f"{what}: {len(listed)}")
     for path, n, group, text in sorted(listed):
         print(f"  {path}:{n}: {group}: {text}")
-    print("== licence check: report only", flush=True)
 
 
 def report(base: str | None = None, list_all: bool = False) -> bool:
-    """The step of tests/lint.py: prints the report and is always True (a report, not a gate)."""
-    try:
-        if base is None:
-            print_report("the whole tree", scan(tree_lines()), list_all)
-        else:
-            print_report(f"lines added since {base}", scan(added_lines(base)), list_all)
-    except (OSError, subprocess.CalledProcessError) as err:
-        print(f"== licence check: not run ({err}); report only", flush=True)
-    return True
+    """The step of tests/lint.py: prints the report; False when the hits in the whole tree differ from ACCEPTED."""
+    if base is not None:
+        print_report(f"lines added since {base}", scan(added_lines(base)), list_all)
+        return True
+    zones = scan(tree_lines())
+    print_report("the whole tree", zones, list_all)
+    failures = unaccepted(zones)
+    for line in failures:
+        print(f"  not accepted: {line}")
+    print(f"== licence check: {'FAILED' if failures else 'ok'}", flush=True)
+    return not failures
 
 
 def main() -> int:
@@ -256,8 +297,7 @@ def main() -> int:
         "--list", action="store_true", help="print the reference files' hits too"
     )
     args = ap.parse_args()
-    report(args.diff, args.list)
-    return 0
+    return 0 if report(args.diff, args.list) else 1
 
 
 if __name__ == "__main__":

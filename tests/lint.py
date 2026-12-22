@@ -14,7 +14,7 @@ Runs, and fails if any of them fails:
     an error, and tests/thread_safety/must_fail.cpp, whose cases must each fail to build (needs clang++ on PATH);
   - the complexity, duplication and dead-code report (tests/complexity.py: lizard and cppcheck), on components/ and
     tests/core/, with its limits per directory (complexity.py's LIMITS; --report-only turns them off);
-  - the licence self-check (tests/licence_check.py). Report only: it never fails.
+  - the licence self-check (tests/licence_check.py): fails when the hits in our files differ from the accepted ones.
 
 The components are checked in a scratch copy of the ESPHome tree, under esphome/components/<name>/, where a
 pull request would put them, so ESPHome's settings apply to them exactly as to ESPHome's code. The checkout
