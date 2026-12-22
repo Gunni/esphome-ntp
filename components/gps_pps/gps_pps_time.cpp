@@ -142,7 +142,7 @@ void GpsPpsTime::second_tick_(int64_t raw_now) {
     ESP_LOGI(TAG, "State: %s -> %s", core::pps_state_str(this->last_state_), core::pps_state_str(s));
     this->last_state_ = s;
   }
-  if (!this->pps_.synced())
+  if (!this->pps_.steers_system_clock())
     return;
   const ntp::core::ModelSnapshot &m = this->pps_.model();
   const bool stepped = m.generation != this->last_generation_;

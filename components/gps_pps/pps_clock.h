@@ -81,6 +81,8 @@ class PpsClock final : public ntpc::Refclock {
     return (this->state_ == PpsState::PPS_STATE_LOCKED || this->state_ == PpsState::PPS_STATE_HOLDOVER) &&
            !this->labeler_.disputed() && this->labeler_.label_generation() == this->model_generation_;
   }
+  // Whether the system clock follows the model at this tick.
+  bool steers_system_clock() const { return this->synced(); }
   PpsStatus status(int64_t raw_now) const;
   const ntpc::ModelSnapshot &model() const { return this->discipline_.model(); }
   // Lock-free reads of the published model (any task).
