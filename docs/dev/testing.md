@@ -157,10 +157,34 @@ Where these differ from chrony's tests:
   the first 30 s. A second chronyd polls our server with `noselect` and logs every reply. The test checks that
   the replies say LI 3 and stratum 16 until the client has set the clock, and LOCL after that.
 
-Release gates 1 and 2 build on these scenarios. Gate 1 checks accuracy against a base commit and gate 2 counts
-requests per hour against chronyd. Run them with
-`python3 tests/clknetsim/baseline_gate.py --base <commit> --chronyd <chronyd>`. See
-[the v0.1.0 gates](gates-v0.1.0.md).
+### Release gates
+
+The release gates are CI checks:
+
+| gate | what | where |
+| --- | --- | --- |
+| 1 | the p95 of the clock error is at most 1.5 times that of a base commit, per scenario | the `gates` job |
+| 2 | NTP requests per hour are at most those of chronyd, per scenario | the `gates` job |
+| 3 | the test suites pass | the other jobs |
+| 4 | no unaccepted hit in `tests/licence_check.py` | the `lint` job |
+
+Both gates run every scenario of `baseline.py`: the client scenarios ported from chrony, and the ports of the
+simulator scenarios. All of them run under clknetsim. Gate 1 also runs the simulator scenarios as `ntp_sim`, which
+models the clock and does not run it.
+
+The `gates` job runs two commands. The first fetches clknetsim and builds the host builds, the second runs the gates:
+
+    python3 tests/clknetsim/baseline.py --build-only
+    python3 tests/clknetsim/baseline_gate.py --base-file tests/clknetsim/gate_base.json --tip . --no-build \
+        --chronyd <chronyd 4.8>
+
+In CI the second command runs in a network namespace that has only a loopback interface. The command exits 1
+when a scenario fails. It also fails when a scenario has a number on only one side of a comparison, or when
+chronyd has none. The only scenarios left out are those that `baseline.py` says it does not port.
+
+`tests/clknetsim/gate_base.json` holds the base numbers and the commit they were measured at. To move the base,
+measure a commit with `python3 tests/clknetsim/baseline_gate.py --base <commit> --tip . --chronyd <chronyd 4.8>`
+and copy `build/gates/<first 7 characters of the commit>.json` over it.
 
 ## Compile tests
 
