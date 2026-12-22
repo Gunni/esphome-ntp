@@ -145,11 +145,11 @@ void GpsPpsTime::second_tick_(int64_t raw_now) {
   if (!this->pps_.steers_system_clock())
     return;
   const ntp::core::ModelSnapshot &m = this->pps_.model();
-  const bool stepped = m.generation != this->last_generation_;
-  this->last_generation_ = m.generation;
   if (this->set_system_time_) {
+    const bool followed_step = m.generation != this->followed_generation_;
+    this->followed_generation_ = m.generation;
     int64_t e = 0;
-    switch (this->system_clock_.follow(m, *this, stepped, &e)) {
+    switch (this->system_clock_.follow(m, *this, followed_step, &e)) {
       case ntp::SystemClockFollower::Result::RESULT_STEPPED:
         ESP_LOGW(TAG, "System clock was stepped by %.6f seconds", double(e) / 1e6);  // as the ntp client logs it
         break;
@@ -160,6 +160,10 @@ void GpsPpsTime::second_tick_(int64_t raw_now) {
         break;
     }
   }
+  if (!this->pps_.synced())
+    return;
+  const bool stepped = m.generation != this->last_generation_;
+  this->last_generation_ = m.generation;
   // After the system clock was stepped, so on_time_sync automations see the new time.
   if (stepped || !this->sync_announced_) {
     this->sync_announced_ = true;

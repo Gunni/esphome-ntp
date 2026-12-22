@@ -107,6 +107,7 @@ class GpsPpsTime final : public time::RealTimeClock, public gps::GPSListener, pu
   int64_t loop_raw_[2]{};
   core::PpsState last_state_{core::PpsState::PPS_STATE_NO_FIX};
   uint32_t last_generation_{0};
+  uint32_t followed_generation_{0};
   bool sync_announced_{false};
 
 #ifdef USE_SENSOR

@@ -62,6 +62,8 @@ time:
 - **set_system_time** (*Optional*, boolean): Keep the system clock in step with this clock. Defaults to
   `true`. With `ntp_id` it defaults to `false`, and `true` is a config error, because the client's clock is
   then the node's clock. If an ntp client also sets the system clock, one of the two must have `false`.
+  Once this clock has synced, it keeps steering the system clock at the learned frequency after holdover has
+  ended, so no other time platform can take the clock over.
 - **refid** (*Optional*, string): The reference ID, 1 to 4 printable ASCII characters. ntp_server sends it
   while it serves this clock, and the client's selection uses it as the clock's name. Defaults to `PPS0`. With
   `ntp_id` it defaults to `PPS` followed by the clock's place among the client's reference clocks: `PPS0`,

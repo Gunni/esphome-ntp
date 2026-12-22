@@ -32,6 +32,7 @@ void PpsClock::init(const PpsClockConfig &cfg, int64_t raw_now, ntpc::UtcUs gues
   this->label_generation_ = 0;
   this->model_generation_ = 0;
   this->have_trusted_ = false;
+  this->synced_once_ = false;
   this->outlier_streak_ = 0;
   this->last_offset_us_ = 0.0;
   this->trusted_pulses_ = this->outliers_ = this->steps_ = 0;
@@ -170,6 +171,8 @@ void PpsClock::tick(int64_t raw_now) {
       this->set_state_(this->base_state_(raw_now), raw_now);
       break;
   }
+  if (this->synced())
+    this->synced_once_ = true;
 }
 
 PpsStatus PpsClock::status(int64_t raw_now) const {

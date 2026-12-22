@@ -418,6 +418,22 @@ TEST_CASE("gps_pps: PPS wire lost with NMEA still valid -> holdover -> no pps; b
   CHECK(sim.max_abs_err < 5.0);
 }
 
+TEST_CASE("gps_pps: the system clock follows the model after holdover ends, not before the first sync") {
+  Sim sim;
+  sim.script = [](int64_t k, Second &s) { s.pulse = k < 200; };
+  PpsClock c;
+  gps_sim::boot(c, sim, gps_sim::default_config());
+  sim.run(c, 0, 5);
+  CHECK(!c.synced() && !c.steers_system_clock());
+  sim.run(c, 5, 200);
+  CHECK(c.state() == PpsState::PPS_STATE_LOCKED && c.steers_system_clock());
+  sim.run(c, 200, 210);
+  CHECK(c.state() == PpsState::PPS_STATE_HOLDOVER && c.steers_system_clock());
+  sim.run(c, 210, 2500);
+  CHECK(c.state() == PpsState::PPS_STATE_NO_PPS && !c.synced());
+  CHECK(c.steers_system_clock());
+}
+
 TEST_CASE("gps_pps: an old module's week-rollover date never labels") {
   Sim sim;
   sim.script = [](int64_t, Second &s) { s.nmea_offset_s = -1024LL * 7 * 86400; };

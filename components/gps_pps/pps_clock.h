@@ -81,8 +81,9 @@ class PpsClock final : public ntpc::Refclock {
     return (this->state_ == PpsState::PPS_STATE_LOCKED || this->state_ == PpsState::PPS_STATE_HOLDOVER) &&
            !this->labeler_.disputed() && this->labeler_.label_generation() == this->model_generation_;
   }
-  // Whether the system clock follows the model at this tick.
-  bool steers_system_clock() const { return this->synced(); }
+  // The system clock follows the model from the first sync on, whatever the state, as the ntp client does: after
+  // holdover it runs on at the learned frequency.
+  bool steers_system_clock() const { return this->synced_once_ && this->discipline_.model().valid != 0; }
   PpsStatus status(int64_t raw_now) const;
   const ntpc::ModelSnapshot &model() const { return this->discipline_.model(); }
   // Lock-free reads of the published model (any task).
@@ -117,6 +118,7 @@ class PpsClock final : public ntpc::Refclock {
   uint32_t label_generation_{0};
   uint32_t model_generation_{0};  // the label generation of the last edge that went into the model
   bool have_trusted_{false};
+  bool synced_once_{false};  // synced() was true at a tick since init()
   int64_t last_trusted_raw_{0};
   int64_t holdover_since_{0};
   int outlier_streak_{0};
