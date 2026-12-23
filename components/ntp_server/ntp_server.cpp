@@ -178,11 +178,12 @@ void NTPServer::publish_stats_(int64_t raw) {
            s.replies.load(std::memory_order_relaxed), s.kods.load(std::memory_order_relaxed), clients,
            unsigned(info.stratum));
 #ifdef USE_SENSOR
-  PUBLISH_STATE(this->requests_sensor_, float(req - this->last_requests_) / 10.0f);
+  double rate;
+  if (this->request_rate_.update(req, raw, &rate))
+    PUBLISH_STATE(this->requests_sensor_, float(rate));
   PUBLISH_STATE(this->clients_sensor_, float(clients));
   PUBLISH_STATE(this->stratum_sensor_, float(info.stratum));
 #endif
-  this->last_requests_ = req;
 }
 
 void NTPServer::dump_config() {

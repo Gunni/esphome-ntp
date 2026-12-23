@@ -138,6 +138,55 @@ TEST_CASE("ntp_server: a request stamped right after a flash write or erase is n
         why == DropReason::DROP_REASON_BAD_LENGTH);
 }
 
+TEST_CASE("ntp_server: a reply that the transport could not send is taken back from the counts") {
+  const OneThread one;
+  FakeClock gps;
+  Responder r;
+  r.init(ServerConfig{}, &NEVER_LEAK, &gps, nullptr);
+  r.publish(gps_info());
+  uint8_t req[48], out[48];
+  make_request(req);
+  CHECK(r.handle(req, 48, 1000000, CLIENT, out) == Action::ACTION_REPLY);
+  CHECK(r.stamp_transmit(out, 1000010));
+  CHECK(r.stats().replies.load() == 1 && r.stats().dropped.load() == 0);
+  // The next reply finds no buffer, or the send fails.
+  CHECK(r.handle(req, 48, 2000000, CLIENT, out) == Action::ACTION_REPLY);
+  r.reply_not_sent();
+  CHECK(r.stats().requests.load() == 2 && r.stats().replies.load() == 1 && r.stats().dropped.load() == 1);
+  // A KoD is taken back from the KoD count.
+  ServerConfig cfg;
+  cfg.rate_burst = 1;
+  Responder k;
+  k.init(cfg, &NEVER_LEAK, &gps, nullptr);
+  k.publish(gps_info());
+  CHECK(k.handle(req, 48, 1000000, CLIENT, out) == Action::ACTION_REPLY);
+  CHECK(k.handle(req, 48, 1000010, CLIENT, out) == Action::ACTION_KOD);
+  k.reply_not_sent();
+  CHECK(k.stats().kods.load() == 0 && k.stats().replies.load() == 1 && k.stats().dropped.load() == 1);
+}
+
+TEST_CASE("ntp_server: the request rate is the count over the time that passed") {
+  RatePerSecond rate;
+  double r = -1;
+  // The first call has no previous one to measure from.
+  CHECK(!rate.update(500, 1000000, &r));
+  CHECK(r == -1);
+  CHECK(rate.update(600, 11000000, &r));
+  CHECK(r == 10.0);
+  // The time between two calls is whatever passed, not a fixed 10 s.
+  CHECK(rate.update(650, 36000000, &r));
+  CHECK(r == 2.0);
+  // No time passed, or raw went backwards: no rate, and the next one measures from the last call.
+  CHECK(!rate.update(650, 36000000, &r));
+  CHECK(!rate.update(700, 30000000, &r));
+  CHECK(r == 2.0);
+  CHECK(rate.update(760, 32000000, &r));
+  CHECK(r == 30.0);
+  // The count wraps around.
+  CHECK(rate.update(10, 33000000, &r));
+  CHECK(r == double(uint32_t(10 - 760)));
+}
+
 TEST_CASE("ntp_server: a step between the receive and the transmit stamp drops the reply") {
   const OneThread one;
   FakeClock gps;

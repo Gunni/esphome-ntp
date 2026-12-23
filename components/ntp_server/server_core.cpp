@@ -254,16 +254,20 @@ Action Responder::handle(const uint8_t *req, size_t len, int64_t raw_rx, const A
   return act;
 }
 
+void Responder::reply_not_sent() {
+  (this->last_action_ == Action::ACTION_KOD ? this->stats_.kods : this->stats_.replies)
+      .fetch_sub(1, std::memory_order_relaxed);
+  this->stats_.dropped.fetch_add(1, std::memory_order_relaxed);
+  this->last_clock_ = nullptr;
+}
+
 bool Responder::stamp_transmit(uint8_t *out, int64_t raw_tx) {
   if (this->last_clock_ == nullptr)
     return false;
   const int64_t utc = this->last_clock_->raw_to_utc_us(raw_tx);
   if (this->last_clock_->generation() != this->last_generation_) {
     // Stepped between the two stamps (generation read after the transmit stamp, so a step during it counts too).
-    (this->last_action_ == Action::ACTION_KOD ? this->stats_.kods : this->stats_.replies)
-        .fetch_sub(1, std::memory_order_relaxed);
-    this->stats_.dropped.fetch_add(1, std::memory_order_relaxed);
-    this->last_clock_ = nullptr;
+    this->reply_not_sent();
     return false;
   }
   const uint64_t ts = utc_us_to_ntp(utc).bits;

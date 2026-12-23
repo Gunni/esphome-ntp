@@ -115,7 +115,7 @@ class NTPServer final : public Component
   int64_t next_info_raw_{0};
   int64_t next_stats_raw_{0};
   uint8_t last_clock_{255};
-  uint32_t last_requests_{0};
+  core::RatePerSecond request_rate_{};
 };
 
 }  // namespace esphome::ntp_server

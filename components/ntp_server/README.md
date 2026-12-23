@@ -75,8 +75,8 @@ sensor:
 The sensors are published every 10 s.
 
 - **ntp_server_id** (*Optional*, [ID](https://esphome.io/guides/configuration-types/#id)): The server.
-- **requests** (*Optional*): Requests per second, over the last 10 s. All options from
-  [Sensor](https://esphome.io/components/sensor/).
+- **requests** (*Optional*): Requests per second, averaged over the time since the previous publish (about 10 s).
+  It has no value until the second publish. All options from [Sensor](https://esphome.io/components/sensor/).
 - **clients** (*Optional*): Clients seen in the last 64 s. All options from
   [Sensor](https://esphome.io/components/sensor/).
 - **stratum** (*Optional*): The stratum it serves. 16 means unsynchronized. All options from

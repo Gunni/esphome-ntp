@@ -112,8 +112,10 @@ class LwipServerTransport final : public ServerTransport {
     if (a == core::Action::ACTION_DROP)
       return;
     pbuf *q = pbuf_alloc(PBUF_TRANSPORT, sizeof(out), PBUF_RAM);
-    if (q == nullptr)
+    if (q == nullptr) {
+      self->responder_->reply_not_sent();
       return;
+    }
     if (!self->responder_->stamp_transmit(out, esp_timer_get_time())) {
       pbuf_free(q);
       return;
@@ -128,14 +130,17 @@ class LwipServerTransport final : public ServerTransport {
     if (unicast && IP_IS_V4(dst))
       unicast = !ip4_addr_isbroadcast(ip_2_ip4(dst), nif);
 #endif
+    err_t err;
     if (unicast) {
       ip_addr_t src;
       ip_addr_copy(src, *dst);
-      udp_sendto_if_src(pcb, q, addr, port, nif, &src);
+      err = udp_sendto_if_src(pcb, q, addr, port, nif, &src);
     } else {
-      udp_sendto(pcb, q, addr, port);
+      err = udp_sendto(pcb, q, addr, port);
     }
     pbuf_free(q);
+    if (err != ERR_OK)
+      self->responder_->reply_not_sent();
   }
 
   udp_pcb *pcb_{nullptr};
