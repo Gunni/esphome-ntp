@@ -11,6 +11,9 @@ Needs ESPHome (found like build.py finds it). The configs go to build/component-
 
 from __future__ import annotations
 
+import argparse
+import concurrent.futures
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -713,87 +716,101 @@ GENERATED: list[tuple[str, str, list[str]]] = [
 ]
 
 
-def generated() -> list[str]:
+def generated_case(name: str, body: str, texts: list[str]) -> tuple[bool, str]:
+    """One generated-code check: the report text and whether it passed."""
     out = OUT / "checks"
-    failed = []
-    for name, body, texts in GENERATED:
-        path: Path = out / f"{name}.yaml"
-        path.write_text(
-            HEADER.format(
-                name=f"check-{name}", base=BASES["esp32-idf"], components=COMPONENTS
-            )
-            + body,
-            encoding="utf-8",
+    path: Path = out / f"{name}.yaml"
+    path.write_text(
+        HEADER.format(
+            name=f"check-{name}", base=BASES["esp32-idf"], components=COMPONENTS
         )
-        r = subprocess.run(
-            [esphome_cmd(), "compile", "--only-generate", str(path)],
-            capture_output=True,
-            text=True,
-            check=False,
+        + body,
+        encoding="utf-8",
+    )
+    r = subprocess.run(
+        [esphome_cmd(), "compile", "--only-generate", str(path)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    build = out / ".esphome" / "build" / f"check-{name}"
+    code = "".join(
+        f.read_text(encoding="utf-8")
+        for f in (
+            build / "src" / "main.cpp",
+            build / "src" / "esphome" / "core" / "defines.h",
+            build / "CMakeLists.txt",
         )
-        build = out / ".esphome" / "build" / f"check-{name}"
-        code = "".join(
-            f.read_text(encoding="utf-8")
-            for f in (
-                build / "src" / "main.cpp",
-                build / "src" / "esphome" / "core" / "defines.h",
-                build / "CMakeLists.txt",
-            )
-            if f.is_file()
+        if f.is_file()
+    )
+    missing = [t for t in texts if t not in code]
+    ok = r.returncode == 0 and not missing
+    lines = [f"{'ok  ' if ok else 'FAIL'} {name}: generated code"]
+    if not ok:
+        lines.append((r.stdout + r.stderr)[-2000:])
+        lines.append(f"not in main.cpp, defines.h or CMakeLists.txt: {missing}")
+        lines.append("\n".join(x for x in code.splitlines() if "add_refclock" in x))
+    return ok, "\n".join(lines)
+
+
+def config_case(
+    name: str, body: str, error: str | None, shown: str | None
+) -> tuple[bool, str]:
+    """One config check: the report text and whether it passed."""
+    path: Path = OUT / "checks" / f"{name}.yaml"
+    esp32 = ("gps" in body or "dhcp" in body) and not name.startswith("host-")
+    if name.startswith("arduino-"):
+        base = ARDUINO_BASE
+    else:
+        base = BASES["esp32-idf" if esp32 else "host"]
+    path.write_text(
+        HEADER.format(
+            name=f"check-{name}",
+            base=base,
+            components=COMPONENTS,
         )
-        missing = [t for t in texts if t not in code]
-        ok = r.returncode == 0 and not missing
-        print(f"{'ok  ' if ok else 'FAIL'} {name}: generated code", flush=True)
-        if not ok:
-            print((r.stdout + r.stderr)[-2000:])
-            print(f"not in main.cpp, defines.h or CMakeLists.txt: {missing}")
-            print("\n".join(x for x in code.splitlines() if "add_refclock" in x))
-            failed.append(name)
-    return failed
+        + (NTP + body if body.startswith(" ") else body),
+        encoding="utf-8",
+    )
+    cmd = [esphome_cmd(), "config", str(path)]
+    if name.startswith("old-esphome-"):
+        cmd = [esphome_python(), "-c", OLD_ESPHOME_RUNNER, OLD_ESPHOME, *cmd[1:]]
+    r = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    text = r.stdout + r.stderr
+    if error is None:
+        ok = r.returncode == 0 and (shown is None or shown in text)
+        what = "accepted" + (f", shows {shown!r}" if shown else "")
+    else:
+        ok = r.returncode != 0 and error in text
+        what = f"refused with {error!r}"
+    report = f"{'ok  ' if ok else 'FAIL'} {name}: expected {what}"
+    if not ok:
+        report += "\n" + text[-2000:]
+    return ok, report
 
 
 def main() -> int:
-    out = OUT / "checks"
-    out.mkdir(parents=True, exist_ok=True)
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument(
+        "-j",
+        "--jobs",
+        type=int,
+        default=min(os.cpu_count() or 1, 8),
+        help="checks run at a time (each is a separate esphome process); the report keeps the case order",
+    )
+    args = ap.parse_args()
+    (OUT / "checks").mkdir(parents=True, exist_ok=True)
+    names = [c[0] for c in CASES] + [g[0] for g in GENERATED]
     failed = []
-    for name, body, error, shown in CASES:
-        path: Path = out / f"{name}.yaml"
-        esp32 = ("gps" in body or "dhcp" in body) and not name.startswith("host-")
-        if name.startswith("arduino-"):
-            base = ARDUINO_BASE
-        else:
-            base = BASES["esp32-idf" if esp32 else "host"]
-        path.write_text(
-            HEADER.format(
-                name=f"check-{name}",
-                base=base,
-                components=COMPONENTS,
-            )
-            + (NTP + body if body.startswith(" ") else body),
-            encoding="utf-8",
-        )
-        cmd = [esphome_cmd(), "config", str(path)]
-        if name.startswith("old-esphome-"):
-            cmd = [esphome_python(), "-c", OLD_ESPHOME_RUNNER, OLD_ESPHOME, *cmd[1:]]
-        r = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        text = r.stdout + r.stderr
-        if error is None:
-            ok = r.returncode == 0 and (shown is None or shown in text)
-            what = "accepted" + (f", shows {shown!r}" if shown else "")
-        else:
-            ok = r.returncode != 0 and error in text
-            what = f"refused with {error!r}"
-        print(f"{'ok  ' if ok else 'FAIL'} {name}: expected {what}", flush=True)
-        if not ok:
-            print(text[-2000:])
-            failed.append(name)
-    failed += generated()
-    total = len(CASES) + len(GENERATED)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
+        futures = [pool.submit(config_case, *case) for case in CASES]
+        futures += [pool.submit(generated_case, *case) for case in GENERATED]
+        for name, fut in zip(names, futures, strict=True):
+            ok, report = fut.result()
+            print(report, flush=True)
+            if not ok:
+                failed.append(name)
+    total = len(names)
     print(f"{total - len(failed)} of {total} passed")
     return 1 if failed else 0
 
