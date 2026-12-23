@@ -122,6 +122,21 @@ def same_output(first: Path, second: Path) -> int:
     return 1
 
 
+def ubsan_must_fail(exe: Path) -> int:
+    """The program with a signed overflow, built like the tests, must abort: UBSan findings are fatal. The
+    options of the caller are left out: halt_on_error=1 would stop the program without the compile flag."""
+    print(f"+ {exe.name}: a UBSan finding must exit non-zero", flush=True)
+    env = {**os.environ, "UBSAN_OPTIONS": "halt_on_error=0"}
+    r = subprocess.run([str(exe)], capture_output=True, text=True, check=False, env=env)
+    if r.returncode != 0 and "runtime error" in r.stderr:
+        return 0
+    print(
+        f"FAILED: exit status {r.returncode}, a UBSan finding did not stop the program"
+    )
+    print(r.stderr[-3000:])
+    return 1
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -201,12 +216,15 @@ def main() -> int:
         selected += count
     if args.families not in ("all", "dual"):
         return finish(status, missing, selected)
-    build = configure("dual", UNIT_PROGRAMS + SIM_PROGRAMS)
+    checks = ("ubsan_must_fail",) if args.sanitize == "address" else ()
+    build = configure("dual", UNIT_PROGRAMS + SIM_PROGRAMS + checks)
     if build is None or run(["cmake", "--build", str(build), "--parallel"]) != 0:
         return finish(1, [], selected)
 
     wanted = (UNIT_PROGRAMS + SIM_PROGRAMS) if do_tests else SIM_PROGRAMS[:1]
-    missing = [name for name in wanted if not (build / name).exists()]
+    missing = [name for name in wanted + checks if not (build / name).exists()]
+    if checks and checks[0] not in missing:
+        status |= ubsan_must_fail(build / checks[0])
     if do_tests:
         for name in UNIT_PROGRAMS:
             if name in missing:
