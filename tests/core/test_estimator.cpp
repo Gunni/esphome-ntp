@@ -304,6 +304,23 @@ TEST_CASE("estimator: capacity, look-back, expiry and the best sample (SPEC 3.1,
   CHECK_NEAR(b.predict(5 * 16 * S), before - 1e6, 1e-6);
 }
 
+TEST_CASE("estimator: a leap second moves the look-back samples of the runs test too (SPEC 3.1, 6.6)") {
+  BasicRegression<64> a, b;
+  test_util::TestRng rng(4);
+  a.set_capacity(8);
+  b.set_capacity(8);
+  for (int k = 0; k < 40; k++) {
+    const double shifted = k >= 20 ? -1e6 : 0.0, y = 5.0 * rng.normal();
+    if (k == 20)
+      b.shift(-1e6);
+    a.add(int64_t(k) * 16 * S, y, 100.0);
+    a.fit(0.0, 1.0, 6);
+    b.add(int64_t(k) * 16 * S, y + shifted, 100.0);
+    b.fit(0.0, 1.0, 6);
+    CHECK(a.runs_drops() == b.runs_drops() && a.size() == b.size());
+  }
+}
+
 TEST_CASE("estimator: a source's estimate and its selectability (SPEC 3.6, 3.7)") {
   SourceContext ctx;
   ClockModel cm;
