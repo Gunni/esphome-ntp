@@ -1,7 +1,8 @@
 # esphome-ntp's tests on GitHub Actions, one job per area:
 #   lint       tests/lint.py: ESPHome's lint at ESPHome's pins (clang-format, ruff, pylint, script/ci-custom.py)
 #              on a checkout of ESPHome at the version tests/requirements.txt pins, plus `esphome config` of
-#              every compile test. clang-tidy is not run (it needs ESPHome's PlatformIO build).
+#              every compile test and tests/components/config_checks.py (configs that must be refused or
+#              accepted). clang-tidy is not run (it needs ESPHome's PlatformIO build).
 #   unit       tests/run.py: the core (dual stack, IPv4 only, IPv6 only, and as a device with the ntp client alone
 #              builds it), gps_pps, ntp_server, ntp_info, transport and flash hook unit tests and the scenarios
 #              of the simulator, plain, under ASan + UBSan, and under TSan. CMake + g++, no ESPHome.
@@ -15,7 +16,8 @@
 #              toolchain download), warm a few minutes.
 #   clknetsim  tests/clknetsim/run.py: the host builds as nodes of clknetsim, the simulator
 #              behind chrony's tests, against chronyd; scenarios and pass limits ported from chrony's
-#              test/simulation. clknetsim is fetched at the commit pinned in run.py. About 10 min.
+#              test/simulation. clknetsim is fetched at the commit pinned in run.py. The scenarios run side by
+#              side, one worker per core.
 #   gates      release gates 1 and 2: tests/clknetsim/baseline_gate.py compares the p95 of the clock error with
 #              the numbers of a base commit (tests/clknetsim/gate_base.json), and the NTP requests per hour
 #              with those of chronyd. The step that fetches and builds has network access. The gate itself
@@ -85,6 +87,9 @@ jobs:
       - name: Config check (every compile test)
         if: ${{ !cancelled() }}
         run: python3 tests/components/build.py --config-only
+      - name: Config checks (configs that must be refused or accepted)
+        if: ${{ !cancelled() }}
+        run: python3 tests/components/config_checks.py
 
   unit:
     if: ${{ !inputs.area || inputs.area == 'all' || inputs.area == 'unit' }}
@@ -134,7 +139,22 @@ jobs:
           python -m pip install -r tests/requirements.txt
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends ccache libssl-dev
+      - name: Runner image
+        # ImageOS and ImageVersion are set in the environment of GitHub-hosted runners, not in the env context.
+        id: image
+        run: echo "id=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
+      - name: chronyd cache
+        # The binary depends on the pinned tarball and on the compiler and libraries of the runner image, so
+        # the key holds both. A new image version means one rebuild; a binary from another image could differ
+        # in compiler and libc, and the version check below would not notice. The options of ./configure are not
+        # in the key: change the key when they change.
+        id: chronyd
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CHRONYD }}
+          key: chronyd-${{ runner.os }}-${{ runner.arch }}-${{ steps.image.outputs.id }}-${{ env.CHRONY_SHA256 }}
       - name: Build chronyd ${{ env.CHRONY_VERSION }}
+        if: ${{ steps.chronyd.outputs.cache-hit != 'true' }}
         # From the release tarball, checked against the pinned SHA-256. Only chronyd is built; the tests run it
         # unprivileged (-x -U, ports 11123+, or under clknetsim).
         run: |
@@ -147,6 +167,9 @@ jobs:
             --without-libcap --disable-readline --disable-privdrop
           make -j"$(nproc)" chronyd
           cp chronyd "$CHRONYD"
+      - name: Check chronyd ${{ env.CHRONY_VERSION }}
+        # Also for a restored binary.
+        run: |
           version=$("$CHRONYD" --version)
           echo "$version"
           grep -q "version ${CHRONY_VERSION} " <<< "$version"
@@ -186,14 +209,14 @@ jobs:
       matrix:
         include:
           # ESP32 over Wi-Fi: dual stack, IPv4 only with DHCP, IPv6 only.
-          - {name: ntp-esp32, args: "-c ntp -t esp32-idf", idf: true}
+          - {name: ntp-esp32, args: "-c ntp -t esp32-idf", idf: true, toolchain: xtensa}
           # Single core: the loop, lwIP's tcpip thread and Wi-Fi on one core.
-          - {name: ntp-esp32-c3, args: "-c ntp -t esp32-c3-idf", idf: true}
-          - {name: ntp-esp32-p4, args: "-c ntp -t esp32-p4-idf", idf: true}
+          - {name: ntp-esp32-c3, args: "-c ntp -t esp32-c3-idf", idf: true, toolchain: riscv}
+          - {name: ntp-esp32-p4, args: "-c ntp -t esp32-p4-idf", idf: true, toolchain: riscv}
           # The WT32-ETH01-style node: ntp_server with gps_pps and the ntp client as its sources.
-          - {name: server-gps-esp32, args: "-c ntp_server -c gps_pps -t esp32-idf", idf: true}
-          - {name: ntp-info-esp32, args: "-c ntp_info -t esp32-idf", idf: true}
-          - {name: host, args: "-t host", idf: false}
+          - {name: server-gps-esp32, args: "-c ntp_server -c gps_pps -t esp32-idf", idf: true, toolchain: xtensa}
+          - {name: ntp-info-esp32, args: "-c ntp_info -t esp32-idf", idf: true, toolchain: xtensa}
+          - {name: host, args: "-t host", idf: false, toolchain: none}
     env:
       # ESPHome keeps its ccache inside the toolchain folder by default; apart, the two cache separately.
       CCACHE_DIR: /home/runner/.cache/esphome-ccache
@@ -215,12 +238,18 @@ jobs:
           sudo apt-get install -y -qq --no-install-recommends ccache libssl-dev
       - name: ESP-IDF toolchain cache
         # What ESPHome downloads on a first build (ESP-IDF, compilers, its Python env, IDF components):
-        # several GB. It follows the ESPHome version and the boards in build.py.
+        # several GB. It follows the ESPHome version and the boards in build.py. One entry per toolchain (the
+        # Xtensa and the RISC-V compilers are downloaded on first use), shared by every matrix entry that uses
+        # it, not one per entry: a cache entry is never updated, so the first job to finish decides what an
+        # entry holds, and the other entries of that toolchain restore it. The folder also holds the IDF
+        # components (component_mirror), which differ between chips: an entry that restores the folder of
+        # another chip downloads the components it lacks on every run. The compilers and the IDF come from
+        # the cache.
         if: ${{ matrix.idf }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/esphome/idf
-          key: idf-${{ runner.os }}-${{ matrix.name }}-${{ hashFiles('tests/requirements.txt', 'tests/components/build.py') }}
+          key: idf-${{ runner.os }}-${{ matrix.toolchain }}-${{ hashFiles('tests/requirements.txt', 'tests/components/build.py') }}
       - name: ccache
         # Saved again by every run (an entry can't be updated), restored from the latest one.
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -261,7 +290,22 @@ jobs:
           python -m pip install -r tests/requirements.txt
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends ccache libssl-dev
+      - name: Runner image
+        # ImageOS and ImageVersion are set in the environment of GitHub-hosted runners, not in the env context.
+        id: image
+        run: echo "id=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
+      - name: chronyd cache
+        # The binary depends on the pinned tarball and on the compiler and libraries of the runner image, so
+        # the key holds both. A new image version means one rebuild; a binary from another image could differ
+        # in compiler and libc, and the version check below would not notice. The options of ./configure are not
+        # in the key: change the key when they change.
+        id: chronyd
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CHRONYD }}
+          key: chronyd-${{ runner.os }}-${{ runner.arch }}-${{ steps.image.outputs.id }}-${{ env.CHRONY_SHA256 }}
       - name: Build chronyd ${{ env.CHRONY_VERSION }}
+        if: ${{ steps.chronyd.outputs.cache-hit != 'true' }}
         # From the release tarball, checked against the pinned SHA-256. Only chronyd is built; the tests run it
         # unprivileged (-x -U, ports 11123+, or under clknetsim).
         run: |
@@ -274,6 +318,9 @@ jobs:
             --without-libcap --disable-readline --disable-privdrop
           make -j"$(nproc)" chronyd
           cp chronyd "$CHRONYD"
+      - name: Check chronyd ${{ env.CHRONY_VERSION }}
+        # Also for a restored binary.
+        run: |
           version=$("$CHRONYD" --version)
           echo "$version"
           grep -q "version ${CHRONY_VERSION} " <<< "$version"
@@ -286,7 +333,7 @@ jobs:
           restore-keys: |
             ccache-host-${{ hashFiles('tests/requirements.txt') }}-
       - name: clknetsim scenarios (chrony's test/simulation, ported)
-        run: python3 tests/clknetsim/run.py
+        run: python3 tests/clknetsim/run.py -j "$(nproc)"
 
   gates:
     if: ${{ !inputs.area || inputs.area == 'all' || inputs.area == 'gates' }}
@@ -310,7 +357,22 @@ jobs:
           python -m pip install -r tests/requirements.txt
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends ccache libssl-dev
+      - name: Runner image
+        # ImageOS and ImageVersion are set in the environment of GitHub-hosted runners, not in the env context.
+        id: image
+        run: echo "id=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
+      - name: chronyd cache
+        # The binary depends on the pinned tarball and on the compiler and libraries of the runner image, so
+        # the key holds both. A new image version means one rebuild; a binary from another image could differ
+        # in compiler and libc, and the version check below would not notice. The options of ./configure are not
+        # in the key: change the key when they change.
+        id: chronyd
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CHRONYD }}
+          key: chronyd-${{ runner.os }}-${{ runner.arch }}-${{ steps.image.outputs.id }}-${{ env.CHRONY_SHA256 }}
       - name: Build chronyd ${{ env.CHRONY_VERSION }}
+        if: ${{ steps.chronyd.outputs.cache-hit != 'true' }}
         # From the release tarball, checked against the pinned SHA-256, as in the host job.
         run: |
           mkdir -p "$RUNNER_TEMP/chrony-src" "$(dirname "$CHRONYD")"
@@ -322,6 +384,9 @@ jobs:
             --without-libcap --disable-readline --disable-privdrop
           make -j"$(nproc)" chronyd
           cp chronyd "$CHRONYD"
+      - name: Check chronyd ${{ env.CHRONY_VERSION }}
+        # Also for a restored binary.
+        run: |
           version=$("$CHRONYD" --version)
           echo "$version"
           grep -q "version ${CHRONY_VERSION} " <<< "$version"
