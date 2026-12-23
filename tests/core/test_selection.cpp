@@ -274,6 +274,61 @@ TEST_CASE("selection: the leap vote: more than half of the survivors") {
   CHECK(run(sel, in, 0).leap == LEAP_NONE);
 }
 
+TEST_CASE("selection: when trusted sources decided, only they vote on the leap second (SPEC 5.7)") {
+  Selector sel;
+  Inputs in;
+  in[0] = source(0, 100, SELECT_OPTION_TRUST);
+  in[1] = source(0, 50);
+  in[2] = source(0, 50);
+  in[1].leap = in[2].leap = LEAP_INSERT;
+  const SelectionResult r = run(sel, in, 0);
+  REQUIRE(r.trusted && r.survivors == 3);
+  CHECK(r.leap == LEAP_NONE);
+  in[0].leap = LEAP_INSERT;
+  in[1].leap = in[2].leap = LEAP_NONE;
+  CHECK(run(sel, in, 0).leap == LEAP_INSERT);
+}
+
+TEST_CASE("selection: exactly half of the voters is no majority for a leap second (SPEC 5.7)") {
+  for (const uint8_t leap : {uint8_t(LEAP_INSERT), uint8_t(LEAP_DELETE)}) {
+    Selector sel;
+    Inputs in;
+    in[0] = source(0, 100);
+    in[1] = source(0, 100);
+    in[0].leap = leap;
+    CHECK(run(sel, in, 0).leap == LEAP_NONE);
+    in[1].leap = leap;
+    CHECK(run(sel, in, 0).leap == leap);
+  }
+}
+
+TEST_CASE("selection: a falseticker has no vote on the leap second (SPEC 5.7)") {
+  Selector sel;
+  Inputs in;
+  in[0] = source(0, 100);
+  in[1] = source(0, 100);
+  in[2] = source(90000, 100);
+  in[0].leap = in[2].leap = LEAP_INSERT;
+  const SelectionResult r = run(sel, in, 0);
+  REQUIRE(r.truechimer[0] && r.truechimer[1] && !r.truechimer[2]);
+  CHECK(r.leap == LEAP_NONE);  // one of the two that vote
+}
+
+TEST_CASE("selection: insert and delete votes are counted apart (SPEC 5.7)") {
+  Selector sel;
+  Inputs in;
+  for (int i = 0; i < 4; i++)
+    in[i] = source(0, 100);
+  in[0].leap = in[1].leap = LEAP_INSERT;
+  in[2].leap = in[3].leap = LEAP_DELETE;
+  CHECK(run(sel, in, 0).leap == LEAP_NONE);
+  in[2].leap = LEAP_INSERT;
+  CHECK(run(sel, in, 0).leap == LEAP_INSERT);
+  in[0].leap = in[1].leap = in[2].leap = LEAP_DELETE;
+  in[3].leap = LEAP_INSERT;
+  CHECK(run(sel, in, 0).leap == LEAP_DELETE);
+}
+
 TEST_CASE("selection: the combination: 1 / distance weights, mixture sd, inverse-variance frequency (SPEC 5.8)") {
   Selector sel;
   Inputs in;
