@@ -85,6 +85,26 @@ TEST_CASE("leap: the last day of June or December, from a day count") {
   CHECK(!is_leap_second_day(20634 + 31));  // 2026-07-31
 }
 
+TEST_CASE("leap: only the last day of June and of December, in every day from 1900 to 2100") {
+  // Walk the calendar from 1900-01-01 (day -25567) with the lengths of the months, apart from is_leap_second_day.
+  int64_t day = -25567;
+  int leap_days = 0;
+  for (int year = 1900; year <= 2100; year++) {
+    const bool leap_year = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    const int lengths[12] = {31, leap_year ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    for (int month = 1; month <= 12; month++) {
+      for (int d = 1; d <= lengths[month - 1]; d++, day++) {
+        const bool want = (month == 6 && d == 30) || (month == 12 && d == 31);
+        leap_days += want ? 1 : 0;
+        if (is_leap_second_day(day) != want)
+          CHECK(is_leap_second_day(day) == want);  // reported once per wrong day
+      }
+    }
+  }
+  CHECK(leap_days == 2 * 201);
+  CHECK(day == 47847);  // 2101-01-01: the calendar walk ended where it should
+}
+
 TEST_CASE("leap: an inserted second is announced, applied at the end of the day, and is not an offset") {
   LeapBench b;
   b.utc_at_raw0 = NEW_YEAR_2027 - 300 * S;  // 2026-12-31 23:55:00
@@ -130,7 +150,7 @@ TEST_CASE("leap: an inserted second is announced, applied at the end of the day,
   CHECK(b.worst_offset_us < 1000.0);
   // No request within the guard time around the leap (a reply straddling it would be 1 s off).
   for (int64_t r : b.requests)
-    CHECK(std::llabs(r - 300 * S) >= ClientCore::LEAP_GUARD_US - 20000);
+    CHECK(std::llabs(r - 300 * S) >= 5 * S - 20000);
   CHECK(core.source(0).received() == core.source(0).sent());
 }
 
