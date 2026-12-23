@@ -30,8 +30,10 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
 endif()
 if(NTP_SANITIZE STREQUAL "address")
   # UBSan findings are fatal: without -fno-sanitize-recover they print and the run still passes.
+  # tests/run.py runs ubsan_must_fail, built with these options, and expects it to abort.
   add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer)
   add_link_options(-fsanitize=address,undefined)
+  add_executable(ubsan_must_fail ubsan_must_fail.cpp)
 elseif(NTP_SANITIZE STREQUAL "thread")
   add_compile_options(-fsanitize=thread)
   add_link_options(-fsanitize=thread)
