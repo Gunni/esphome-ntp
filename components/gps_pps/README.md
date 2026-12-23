@@ -46,7 +46,8 @@ time:
 - **nmea_window** (*Optional*, [Time](https://esphome.io/guides/configuration-types/#time)): How long after an
   edge an NMEA time may arrive and still name that edge, from 100 ms to 990 ms. Defaults to `950ms`.
 - **nmea_timeout** (*Optional*, [Time](https://esphome.io/guides/configuration-types/#time)): How long the PPS
-  alone keeps counting seconds without NMEA. Defaults to `10min`.
+  alone keeps counting seconds without NMEA. At least `2s`, which is the 1 s period of the NMEA time plus
+  margin. A shorter timeout can leave edges untrusted. Defaults to `10min`.
 - **min_satellites** (*Optional*, int): The fewest satellites for an edge to be trusted, from 0 to 64.
   Defaults to `4`.
 - **capture_precision** (*Optional*, [Time](https://esphome.io/guides/configuration-types/#time)): The
