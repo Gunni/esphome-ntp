@@ -46,6 +46,7 @@ the real clock or network.
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import contextlib
 from dataclasses import dataclass
 import math
@@ -525,7 +526,8 @@ def chronyd_conf(tmp: Path, node: int, lines: list[str]) -> Path:
     return path
 
 
-def simulate(sc: Scenario, chronyd: str, keep: bool) -> bool:
+def simulate(sc: Scenario, chronyd: str, keep: bool, out: list[str]) -> bool:
+    """Run one scenario; its report lines are appended to out (printed in order by the caller)."""
     tmp = WORK / "run" / sc.name
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True)
@@ -610,7 +612,7 @@ def simulate(sc: Scenario, chronyd: str, keep: bool) -> bool:
             )
         t0 = time.monotonic()
         with (
-            Path(tmp / "stats").open("w", encoding="utf-8") as out,
+            Path(tmp / "stats").open("w", encoding="utf-8") as stats_out,
             Path(tmp / "log").open("w", encoding="utf-8") as err,
         ):
             server = subprocess.run(
@@ -626,13 +628,13 @@ def simulate(sc: Scenario, chronyd: str, keep: bool) -> bool:
                     str(nodes),
                 ],
                 env=env,
-                stdout=out,
+                stdout=stats_out,
                 stderr=err,
                 timeout=600, check=False,
             )  # fmt: skip
         took = time.monotonic() - t0
     except subprocess.TimeoutExpired:
-        print("  the simulation did not finish in 10 min")
+        out.append("  the simulation did not finish in 10 min")
         server = None
         took = 600.0
     finally:
@@ -654,9 +656,9 @@ def simulate(sc: Scenario, chronyd: str, keep: bool) -> bool:
     def check(passed: bool, text: str) -> None:
         nonlocal ok
         ok = ok and passed
-        print(f"    {text:<76} {'OK' if passed else 'BAD'}")
+        out.append(f"    {text:<76} {'OK' if passed else 'BAD'}")
 
-    print(f"  {sc.name} ({sc.chrony}): {sc.what}; {sc.limit} s in {took:.1f} s")
+    out.append(f"  {sc.name} ({sc.chrony}): {sc.what}; {sc.limit} s in {took:.1f} s")
     if server is None or server.returncode != 0:
         check(False, "clknetsim ran to the end")
         return False
@@ -759,7 +761,7 @@ def simulate(sc: Scenario, chronyd: str, keep: bool) -> bool:
             )
 
     if sc.kind == "setclock":
-        setclock_checks(sc, tmp, logs[first_client], check)
+        setclock_checks(sc, tmp, logs[first_client], check, out)
 
     if sc.log_count is not None:
         text, low, high = sc.log_count
@@ -773,14 +775,14 @@ def simulate(sc: Scenario, chronyd: str, keep: bool) -> bool:
     if ok and not keep:
         shutil.rmtree(tmp, ignore_errors=True)
     elif not ok:
-        print(f"    logs kept in {tmp}")
+        out.append(f"    logs kept in {tmp}")
     return ok
 
 
-def setclock_checks(sc: Scenario, tmp: Path, log: str, check) -> None:
+def setclock_checks(sc: Scenario, tmp: Path, log: str, check, out: list[str]) -> None:
     """What ntp_server served while its clock was not yet set and after: from its log and from the watching chronyd."""
     served = re.findall(r"Serving (\w+) \(stratum (\d+)\)", log)
-    print(f"    ours served: {' -> '.join(f'{w} {n}' for w, n in served)}")
+    out.append(f"    ours served: {' -> '.join(f'{w} {n}' for w, n in served)}")
     local = ("local", str(SETCLOCK_STRATUM))
     check(
         served[:1] == [("unsynchronized", "16")] and served[1:] == [local],
@@ -799,7 +801,9 @@ def setclock_checks(sc: Scenario, tmp: Path, log: str, check) -> None:
     # Replies that chronyd took as synchronized, with the 1970 clock.
     far = sum(1 for _, off in rows if abs(off) > 1e6)
     seen = " -> ".join(map(str, states))
-    print(f"    chronyd saw {len(rows)} replies, {far} synchronized at 1970: {seen}")
+    out.append(
+        f"    chronyd saw {len(rows)} replies, {far} synchronized at 1970: {seen}"
+    )
     locl = ("N", SETCLOCK_STRATUM, "4C4F434C")
     check(
         states == [("?", 16, "00000000"), locl] and far == 0,
@@ -818,6 +822,13 @@ def main() -> int:
     )
     ap.add_argument(
         "--keep", action="store_true", help="keep the logs of passing runs too"
+    )
+    ap.add_argument(
+        "-j",
+        "--jobs",
+        type=int,
+        default=1,
+        help="scenarios simulated at a time (default 1); the report keeps the scenario order",
     )
     args = ap.parse_args()
 
@@ -851,7 +862,21 @@ def main() -> int:
     if not build_programs(esphome, scenarios, args.no_build):
         return 1
 
-    failed = [sc.name for sc in scenarios if not simulate(sc, chronyd, args.keep)]
+    # Each scenario has a separate run folder and socket folder, and its simulation is a separate set of
+    # processes seeded with SEED, so the numbers do not depend on what runs beside it. The reports are printed
+    # in scenario order whatever the order of completion. The width is at least 1, so -j 0 runs one at a time.
+    reports: list[list[str]] = [[] for _ in scenarios]
+    failed = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
+        futures = [
+            pool.submit(simulate, sc, chronyd, args.keep, rep)
+            for sc, rep in zip(scenarios, reports, strict=True)
+        ]
+        for sc, rep, fut in zip(scenarios, reports, futures, strict=True):
+            ok = fut.result()
+            print("\n".join(rep), flush=True)
+            if not ok:
+                failed.append(sc.name)
     if failed:
         print(f"\nFAILED: {', '.join(failed)}")
         return 1
