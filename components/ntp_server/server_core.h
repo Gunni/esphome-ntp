@@ -125,6 +125,9 @@ class Responder {
   // Writes the transmit timestamp. False (the reply counts as dropped) when the clock was stepped since handle()
   // read the receive stamp: the two stamps would be on two timelines.
   bool stamp_transmit(uint8_t *out, int64_t raw_tx) NTP_REQUIRES(ntp::lwip_core);
+  // For a reply that handle() returned and the transport then could not send (no buffer, or the send failed): it
+  // counts as dropped, as in stamp_transmit().
+  void reply_not_sent() NTP_REQUIRES(ntp::lwip_core);
 
   const ServerStats &stats() const { return this->stats_; }
   int active_clients(int64_t raw) const { return this->limiter_.active(raw); }
@@ -145,6 +148,30 @@ class Responder {
   const ntpc::PreciseClock *last_clock_ NTP_GUARDED_BY(ntp::lwip_core){nullptr};
   uint32_t last_generation_ NTP_GUARDED_BY(ntp::lwip_core){0};  // last_clock_'s generation before the receive stamp
   Action last_action_ NTP_GUARDED_BY(ntp::lwip_core){Action::ACTION_DROP};
+};
+
+// Events per second between two calls, for a count that only grows.
+class RatePerSecond {
+ public:
+  // Sets *rate to the rate since the previous call. False, with *rate unchanged, for the first call (there is no
+  // previous one) and when no time passed or raw went backwards.
+  bool update(uint32_t count, int64_t raw, double *rate) {
+    const bool first = !this->primed_;
+    const double seconds = double(raw - this->last_raw_) * 1e-6;
+    const uint32_t events = count - this->last_count_;
+    this->primed_ = true;
+    this->last_count_ = count;
+    this->last_raw_ = raw;
+    if (first || seconds <= 0)
+      return false;
+    *rate = double(events) / seconds;
+    return true;
+  }
+
+ private:
+  bool primed_{false};
+  uint32_t last_count_{0};
+  int64_t last_raw_{0};
 };
 
 // Whether the system clock has been set. A device without an RTC boots at 1970, and that clock must not be served as

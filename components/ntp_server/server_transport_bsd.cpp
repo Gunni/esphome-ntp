@@ -143,7 +143,8 @@ class BsdServerTransport final : public ServerTransport {
         continue;
       if (!this->responder_->stamp_transmit(out, ntp::raw_now_us()))
         continue;
-      reply(out, sizeof(out), from, msg.msg_namelen, dest);
+      if (!reply(out, sizeof(out), from, msg.msg_namelen, dest))
+        this->responder_->reply_not_sent();
     }
   }
 
@@ -188,8 +189,9 @@ class BsdServerTransport final : public ServerTransport {
   };
 
   // From the address the request was sent to, on its interface: clients drop a reply from another address. A
-  // broadcast destination, or a host that refuses the source, falls back to a plain sendto.
-  void reply(const uint8_t *out, size_t n, sockaddr_storage &to, socklen_t to_len, const Dest &dest) {
+  // broadcast destination, or a host that refuses the source, falls back to a plain sendto. False when nothing was
+  // sent.
+  bool reply(const uint8_t *out, size_t n, sockaddr_storage &to, socklen_t to_len, const Dest &dest) {
 #if NTP_HAS_IPV6 || defined(IP_PKTINFO)
     if (dest.have && dest.unicast()) {
       iovec iov{const_cast<uint8_t *>(out), n};
@@ -221,12 +223,12 @@ class BsdServerTransport final : public ServerTransport {
       std::memcpy(CMSG_DATA(c), &pi, sizeof(pi));
 #endif
       if (::sendmsg(this->fd_, &msg, 0) == ssize_t(n))
-        return;
+        return true;
     }
 #else
     (void) dest;
 #endif
-    ::sendto(this->fd_, out, n, 0, reinterpret_cast<sockaddr *>(&to), to_len);
+    return ::sendto(this->fd_, out, n, 0, reinterpret_cast<sockaddr *>(&to), to_len) == ssize_t(n);
   }
 
   int fd_{-1};
