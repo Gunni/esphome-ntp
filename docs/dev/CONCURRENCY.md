@@ -46,7 +46,8 @@ ntp_server's publish) is scheduled from `loop()` by comparing raw times.
 | `RateLimiter::table_` | tcpip thread only (`check()`) | — | one thread |
 | `RateLimiter::seen_s_[]` | tcpip thread | main loop (`active()`) | atomics |
 | `Responder::last_clock_`, `last_generation_`, `last_action_` | tcpip thread (`handle()`, `stamp_transmit()`) | same | one thread; on the host, the main loop |
-| `Responder::clocks_`, `cfg_`; `RateLimiter::cfg_` | main loop, `setup()` only | tcpip thread | written before `udp_recv()` registers the callback under the core lock (happens-before) |
+| `SystemRandom` (`random_bytes()`, `ntp_server.h`) | tcpip thread (`RateLimiter::take_token_()`) | — | no shared state: `random_bytes()` is thread safe (`esp_fill_random` on ESP32, `urandom` on the host) |
+| `Responder::clocks_`, `cfg_`; `RateLimiter::cfg_`, `rng_` | main loop, `setup()` only | tcpip thread | written before `udp_recv()` registers the callback under the core lock (happens-before) |
 | gps_pps PPS ring `ring_` (`PpsRing`, `pps_ring.h`: 8 64-bit stamps and the head) | GPIO ISR (`pps_isr`, given only the `PpsRingProducer` end) | main loop (`drain_pulses_()`, the `PpsRingConsumer` end) | `ring_head_` released after the slot store; the main loop copies the slots out with interrupts masked on its core (`InterruptLock`), which is the ISR's core (see finding 5) |
 | the PPS ring's tail, `ring_overruns_` | main loop | main loop | one context |
 | System clock (`settimeofday` / `adjtime`) and `step_count` (`system_clock.cpp`) | main loop (the one follower: ntp's or gps_pps's `set_system_time`) | tcpip thread (ntp_server's `SystemClock`, the local clock), any task (`gettimeofday`) | `step_count` is atomic; the step and its count are taken under the lwIP core lock on ESP32 (finding 2, fixed) |

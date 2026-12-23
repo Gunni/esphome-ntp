@@ -10,6 +10,7 @@
 #include "esphome/components/ntp/clock.h"
 #include "esphome/components/ntp/ip_address.h"
 #include "esphome/components/ntp/ntp_packet.h"
+#include "esphome/components/ntp/random_source.h"
 #include "esphome/components/ntp/seqlock.h"
 #include "esphome/components/ntp/thread_safety.h"
 
@@ -52,6 +53,9 @@ struct ServerConfig {
 };
 
 constexpr int MAX_CLIENTS = 64;
+// A request over the limit is answered with probability 1 / 2^RATE_LEAK_SHIFT, so that a host that spoofs the address
+// of a client cannot keep that client from getting the time.
+constexpr int RATE_LEAK_SHIFT = 2;
 // A request stamped less than this after a flash write or erase ended may carry a late receive stamp
 // (ntp/flash_ops.h): it is not answered.
 constexpr int64_t FLASH_OP_SETTLE_US = 5000;
@@ -78,10 +82,11 @@ struct ServerStats {
 
 class RateLimiter {
  public:
-  // In setup(), before the transport delivers requests (it registers its callback afterwards).
-  void init(const ServerConfig &cfg) NTP_NO_THREAD_SAFETY_ANALYSIS;
-  // REPLY: within the limit. KOD: over it, send a RATE kiss. DROP: over it (kiss already sent). *evicted: a
-  // known client lost its slot to this one.
+  // In setup(), before the transport delivers requests (it registers its callback afterwards). rng must outlive
+  // the limiter.
+  void init(const ServerConfig &cfg, ntpc::RandomSource *rng) NTP_NO_THREAD_SAFETY_ANALYSIS;
+  // REPLY: within the limit, or over it and picked at random (RATE_LEAK_SHIFT). KOD: over it, send a RATE kiss.
+  // DROP: over it (kiss already sent). *evicted: a known client lost its slot to this one.
   Action check(const Address &a, int64_t raw, DropReason *why, bool *evicted = nullptr) NTP_REQUIRES(ntp::lwip_core);
   // Clients seen within client_idle; safe to call from another thread than check() (it reads only seen_s_).
   int active(int64_t raw) const;
@@ -98,6 +103,7 @@ class RateLimiter {
   Action take_token_(Entry &entry, int64_t raw, DropReason *why) NTP_REQUIRES(ntp::lwip_core);
 
   ServerConfig cfg_{};
+  ntpc::RandomSource *rng_{nullptr};
   Entry table_[MAX_CLIENTS] NTP_GUARDED_BY(ntp::lwip_core){};
   // Per slot: the second (of raw) it was last used in, plus 1; 0 = free. Written by check(), read by active().
   std::atomic<uint32_t> seen_s_[MAX_CLIENTS]{};
@@ -106,7 +112,8 @@ class RateLimiter {
 class Responder {
  public:
   // The clocks SourceInfo::clock 1, 2, 3 refers to (any may be null). In setup(), as RateLimiter::init().
-  void init(const ServerConfig &cfg, const ntpc::PreciseClock *c1, const ntpc::PreciseClock *c2 = nullptr,
+  void init(const ServerConfig &cfg, ntpc::RandomSource *rng, const ntpc::PreciseClock *c1,
+            const ntpc::PreciseClock *c2 = nullptr,
             const ntpc::PreciseClock *c3 = nullptr) NTP_NO_THREAD_SAFETY_ANALYSIS;
   void publish(const SourceInfo &info) NTP_REQUIRES(ntp::main_loop) { this->info_.store(info); }
   SourceInfo info() const { return this->info_.load(); }

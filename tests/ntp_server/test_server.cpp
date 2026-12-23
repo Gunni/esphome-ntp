@@ -54,6 +54,12 @@ SourceInfo gps_info() {
   return i;
 }
 
+// A random source that never picks a request over the limit to be answered.
+class NeverLeak final : public ntpc::RandomSource {
+ public:
+  uint32_t next_u32() override { return 1; }
+} NEVER_LEAK;
+
 const Address CLIENT = Address::v4(0x0101A8C0, 40000);  // 192.168.1.1
 
 // The tests are every context at once, on one thread: the main loop (publish) and the receive callback, which
@@ -70,7 +76,7 @@ TEST_CASE("ntp_server: a synced reply (stratum 1, PPS, stamps, dispersion from t
   const OneThread one;
   FakeClock gps;
   Responder r;
-  r.init(ServerConfig{}, &gps, nullptr);
+  r.init(ServerConfig{}, &NEVER_LEAK, &gps, nullptr);
   r.publish(gps_info());
   uint8_t req[48], out[48];
   make_request(req, 3);
@@ -94,7 +100,7 @@ TEST_CASE("ntp_server: a request stamped right after a flash write or erase is n
   const OneThread one;
   FakeClock gps;
   Responder r;
-  r.init(ServerConfig{}, &gps, nullptr);
+  r.init(ServerConfig{}, &NEVER_LEAK, &gps, nullptr);
   r.publish(gps_info());
   uint8_t req[48], out[48];
   make_request(req);
@@ -120,7 +126,7 @@ TEST_CASE("ntp_server: a request stamped right after a flash write or erase is n
   // A dropped request costs its client no rate-limit token: after twenty of them the whole burst is still there.
   Responder fresh;
   ServerConfig cfg;
-  fresh.init(cfg, &gps, nullptr);
+  fresh.init(cfg, &NEVER_LEAK, &gps, nullptr);
   fresh.publish(gps_info());
   for (int i = 0; i < 20; i++)
     CHECK(fresh.handle(req, 48, rx + i, CLIENT, out, &why, rx) == Action::ACTION_DROP);
@@ -136,7 +142,7 @@ TEST_CASE("ntp_server: a step between the receive and the transmit stamp drops t
   const OneThread one;
   FakeClock gps;
   Responder r;
-  r.init(ServerConfig{}, &gps, nullptr);
+  r.init(ServerConfig{}, &NEVER_LEAK, &gps, nullptr);
   r.publish(gps_info());
   uint8_t req[48], out[48];
   make_request(req);
@@ -170,7 +176,7 @@ TEST_CASE("ntp_server: a step of the system clock between the two stamps drops t
   const OneThread one;
   SteppedClock sys;
   Responder r;
-  r.init(ServerConfig{}, &sys, nullptr);
+  r.init(ServerConfig{}, &NEVER_LEAK, &sys, nullptr);
   r.publish(gps_info());
   uint8_t req[48], out[48];
   make_request(req);
@@ -188,7 +194,7 @@ TEST_CASE("ntp_server: unsynchronized answers LI 3 / stratum 16, or stays silent
   const OneThread one;
   FakeClock gps;
   Responder r;
-  r.init(ServerConfig{}, &gps, nullptr);
+  r.init(ServerConfig{}, &NEVER_LEAK, &gps, nullptr);
   r.publish(SourceInfo{});  // nothing synced
   uint8_t req[48], out[48];
   make_request(req);
@@ -199,7 +205,7 @@ TEST_CASE("ntp_server: unsynchronized answers LI 3 / stratum 16, or stays silent
   ServerConfig quiet;
   quiet.answer_when_unsynchronized = false;
   Responder q;
-  q.init(quiet, &gps, nullptr);
+  q.init(quiet, &NEVER_LEAK, &gps, nullptr);
   DropReason why;
   CHECK(q.handle(req, 48, 1000, CLIENT, out, &why) == Action::ACTION_DROP && why == DropReason::DROP_REASON_UNSYNCED);
 }
@@ -209,7 +215,7 @@ TEST_CASE("ntp_server: the fallback clock (an ntp client) with its stratum and u
   FakeClock gps, client;
   client.offset = 1234;
   Responder r;
-  r.init(ServerConfig{}, &gps, &client);
+  r.init(ServerConfig{}, &NEVER_LEAK, &gps, &client);
   SourceInfo i;
   i.clock = 2;
   i.stratum = 3;
@@ -245,7 +251,7 @@ TEST_CASE("ntp_server: only well-formed client-mode requests are answered") {
   const OneThread one;
   FakeClock gps;
   Responder r;
-  r.init(ServerConfig{}, &gps, nullptr);
+  r.init(ServerConfig{}, &NEVER_LEAK, &gps, nullptr);
   r.publish(gps_info());
   uint8_t req[96] = {}, out[48];
   DropReason why;
@@ -272,7 +278,7 @@ TEST_CASE("ntp_server: rate limit: burst, then one KoD RATE per interval, then d
   cfg.rate_interval_us = 2000000;
   cfg.rate_burst = 8;
   Responder r;
-  r.init(cfg, &gps, nullptr);
+  r.init(cfg, &NEVER_LEAK, &gps, nullptr);
   r.publish(gps_info());
   uint8_t req[48], out[48];
   make_request(req);
@@ -300,7 +306,7 @@ TEST_CASE("ntp_server: rate limit: burst, then one KoD RATE per interval, then d
   CHECK(r.handle(req, 48, raw, CLIENT, out) == Action::ACTION_KOD);
   // A well-behaved client (one request per 16 s, iburst at the start) never sees a KoD.
   Responder w;
-  w.init(cfg, &gps, nullptr);
+  w.init(cfg, &NEVER_LEAK, &gps, nullptr);
   w.publish(gps_info());
   raw = 0;
   bool all = true;
@@ -309,6 +315,32 @@ TEST_CASE("ntp_server: rate limit: burst, then one KoD RATE per interval, then d
   for (int i = 0; i < 50; i++, raw += 16000000)
     all = all && w.handle(req, 48, raw, CLIENT, out) == Action::ACTION_REPLY;
   CHECK(all);
+}
+
+TEST_CASE("ntp_server: a client over the limit still gets the time for a part of its requests") {
+  const OneThread one;
+  FakeClock gps;
+  ServerConfig cfg;
+  test_util::TestRng rng;
+  Responder r;
+  r.init(cfg, &rng, &gps, nullptr);
+  r.publish(gps_info());
+  uint8_t req[48], out[48];
+  make_request(req);
+  // A host sends one packet a second with the address of CLIENT, which polls every 16 s. The spoofed packets keep
+  // the bucket empty. Some of the requests over the limit must still be answered.
+  int64_t raw = 1000000;
+  int polls = 0, with_time = 0;
+  for (int s = 0; s < 24 * 3600; s++, raw += 1000000) {
+    r.handle(req, 48, raw, CLIENT, out);
+    if (s % 16 == 0) {
+      polls++;
+      with_time += r.handle(req, 48, raw + 500000, CLIENT, out) == Action::ACTION_REPLY;
+    }
+  }
+  CHECK(polls == 5400);
+  // One request in four on average: 1350 of 5400, well inside these bounds.
+  CHECK(with_time > polls / 5 && with_time < polls * 3 / 10);
 }
 
 TEST_CASE("ntp_server: a full table evicts the client seen longest ago; nobody is locked out; IPv6 by /64") {
@@ -320,7 +352,7 @@ TEST_CASE("ntp_server: a full table evicts the client seen longest ago; nobody i
   cfg.rate_interval_us = 2000000;
   cfg.rate_burst = 2;
   Responder r;
-  r.init(cfg, &gps, nullptr);
+  r.init(cfg, &NEVER_LEAK, &gps, nullptr);
   r.publish(gps_info());
   uint8_t req[48], out[48];
   make_request(req);
@@ -377,7 +409,7 @@ TEST_CASE("ntp_server: the ntp client's source code accepts our reply and finds 
   FakeClock server;
   server.offset = 2500;
   Responder r;
-  r.init(ServerConfig{}, &server, nullptr);
+  r.init(ServerConfig{}, &NEVER_LEAK, &server, nullptr);
   r.publish(gps_info());
 
   ntpc::SourceContext ctx;
@@ -421,7 +453,7 @@ TEST_CASE("ntp_server: the µs clock's precision is 1 µs rounded up, -19, also 
   Responder r;
   ServerConfig cfg;
   cfg.answer_when_unsynchronized = true;
-  r.init(cfg, &clock, nullptr);
+  r.init(cfg, &NEVER_LEAK, &clock, nullptr);
   r.publish(SourceInfo{});  // unsynchronized: the defaults
   uint8_t req[48], out[48];
   make_request(req);
@@ -438,7 +470,7 @@ TEST_CASE("ntp_server: the source's leap warning goes out in LI (and a client's 
   cfg.rate_interval_us = 2000000;
   cfg.rate_burst = 2;
   Responder r;
-  r.init(cfg, &clock, nullptr);
+  r.init(cfg, &NEVER_LEAK, &clock, nullptr);
   ntpc::SourceContext ctx;
   ntpc::Source src;
   src.start(ntpc::SourceConfig{}, 0, &ctx);
@@ -484,7 +516,7 @@ TEST_CASE("ntp_server: the reference timestamp is never later than the reply's s
   const OneThread one;
   FakeClock gps;
   Responder r;
-  r.init(ServerConfig{}, &gps, nullptr);
+  r.init(ServerConfig{}, &NEVER_LEAK, &gps, nullptr);
   SourceInfo i = gps_info();
   i.reference_raw = 5000000;  // published just after this request arrived
   r.publish(i);
@@ -559,7 +591,7 @@ TEST_CASE("ntp_server: an ntp client that polls the server serving its clock see
   core.set_serving(true);
   ntpc::ModelClock clock(core.published(), rawclock);
   Responder r;
-  r.init(ServerConfig{}, nullptr, &clock);
+  r.init(ServerConfig{}, &NEVER_LEAK, nullptr, &clock);
   const Address self = Address::v4(0x3201A8C0, 40001);  // 192.168.1.50
 
   int used = 0, seen_self = 0, replies = 0;
@@ -625,7 +657,7 @@ TEST_CASE("ntp_server: an ntp client knows the local server's replies while the 
   core.set_serving(true);
   ntpc::ModelClock clock(core.published(), rawclock);
   Responder r;
-  r.init(ServerConfig{}, nullptr, &clock);
+  r.init(ServerConfig{}, &NEVER_LEAK, nullptr, &clock);
   const Address self = Address::v4(0x3201A8C0, 40001);  // 192.168.1.50
 
   int used = 0, seen_self = 0, replies = 0, lagged = 0;
@@ -697,7 +729,7 @@ TEST_CASE("ntp_server: an ntp client knows the local server's reply built before
   core.set_serving(true);
   ntpc::ModelClock clock(core.published(), rawclock);
   Responder r;
-  r.init(ServerConfig{}, nullptr, &clock);
+  r.init(ServerConfig{}, &NEVER_LEAK, nullptr, &clock);
   const Address self = Address::v4(0x3201A8C0, 40001);  // 192.168.1.50
 
   int raced = 0, seen_self = 0, replies = 0;
@@ -773,7 +805,7 @@ TEST_CASE("ntp_server: a reply like our server's but for its reference time is n
   core.set_serving(true);
   ntpc::ModelClock clock(core.published(), rawclock);
   Responder r;
-  r.init(ServerConfig{}, nullptr, &clock);
+  r.init(ServerConfig{}, &NEVER_LEAK, nullptr, &clock);
   const Address self = Address::v4(0x3201A8C0, 40001);
   int64_t raw = 0;
   for (; raw < 300LL * 1000000 && core.state() != ntpc::SyncState::SYNC_STATE_SYNCED; raw += 1000000) {
@@ -813,7 +845,7 @@ TEST_CASE("ntp_server: the main loop's client count runs beside handle() (TSan: 
   ServerConfig cfg;
   cfg.max_clients = 8;
   Responder r;
-  r.init(cfg, &gps, nullptr);
+  r.init(cfg, &NEVER_LEAK, &gps, nullptr);
   r.publish(gps_info());
   std::atomic<bool> done{false};
   std::thread rx([&] {

@@ -9,6 +9,7 @@
 
 #include "esphome/core/component.h"
 #include "esphome/core/defines.h"
+#include "esphome/core/helpers.h"
 #include "server_core.h"
 #include "server_transport.h"
 
@@ -35,6 +36,16 @@ class SystemClock final : public ntp::core::PreciseClock {
   uint32_t error_us(int64_t) const override { return 0; }
   uint32_t generation() const override;
   bool valid() const override { return true; }
+};
+
+class SystemRandom final : public ntp::core::RandomSource {
+ public:
+  // random_bytes() is thread safe, and this runs on the tcpip thread. A failure returns a value that does not pick the
+  // request.
+  uint32_t next_u32() override {
+    uint32_t v;
+    return random_bytes(reinterpret_cast<uint8_t *>(&v), sizeof(v)) ? v : 1;
+  }
 };
 
 class NTPServer final : public Component
@@ -98,6 +109,7 @@ class NTPServer final : public Component
   core::ServerConfig cfg_{};
   core::Responder responder_{};
   SystemClock system_clock_{};
+  SystemRandom random_{};
   std::unique_ptr<ServerTransport> transport_;
   bool open_{false};
   int64_t next_info_raw_{0};

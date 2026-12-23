@@ -49,7 +49,7 @@ void NTPServer::setup() {
   // The clock counts as set once it reads at or after the build time, as the ntp client and gps_pps judge a time.
   this->clock_set_.set_min_utc_us(int64_t(App.get_build_time()) * 1000000);
   this->check_clock_set_();
-  this->responder_.init(this->cfg_, c1, c2, c3);
+  this->responder_.init(this->cfg_, &this->random_, c1, c2, c3);
   this->responder_.publish(this->pick_source_(ntp::raw_now_us()));
   this->transport_.reset(make_server_transport());
   this->open_ = this->transport_->open(this->port_, &this->responder_);

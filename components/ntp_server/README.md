@@ -156,8 +156,9 @@ unsynchronized (LI 3, stratum 16), or stays silent, as `answer_when_unsynchroniz
   [accuracy run](../../docs/accuracy.md#on-hardware-2026-12-05-to-12-07). Nodes with several interfaces and
   IPv6 are compile-tested only.
 - **Rate limit.** Each client has a token bucket that gets one token per `interval` and saves up to `burst`
-  tokens. A client over the limit gets one KoD RATE (stratum 0, LI 3) per interval, and its other requests are
-  dropped. An iburst plus one poll every 16 s never hits the limit.
+  tokens. A request over the limit is answered normally with probability 1/4. Without that, a host that sends
+  requests with the address of a client would keep its bucket empty, and the client would never get the time. Of
+  the other requests over the limit, one per interval gets a KoD RATE (stratum 0, LI 3) and the rest are dropped. An iburst plus one poll every 16 s never hits the limit.
 - **Max clients.** The rate-limit table has `max_clients` slots. When it is full, a new client takes the slot
   of the client seen longest ago, as chrony's client log does, so no client is ever locked out. The evicted
   client only loses its rate-limit state. With more active clients than slots, or a flood of spoofed
