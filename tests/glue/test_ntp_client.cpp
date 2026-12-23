@@ -16,6 +16,7 @@
 #include <unistd.h>
 #include <vector>
 
+#include "esphome/components/host/preferences.h"
 #include "esphome/components/logger/logger.h"
 #include "esphome/components/ntp/build_time.h"
 #include "esphome/components/ntp/ntp_client.h"
@@ -1273,4 +1274,265 @@ TEST_CASE("glue: ntp_server with only its local clock sends no leap warning, and
   esphome::ntp_server::NTPServer server;
   server.set_local_stratum(10);
   CHECK(served_leap(server) == core::LEAP_NONE);
+}
+
+namespace {
+
+// The saved frequency as ntp_client.cpp stores it: the preference "ntp_driftfile", 12 bytes. The frequency is the
+// model (UTC per raw, so positive when the oscillator is slow), in ppm.
+struct DriftRecord {
+  float freq_ppm;
+  float skew_ppm;
+  uint32_t magic;
+};
+constexpr uint32_t DRIFT_MAGIC = 0x4E545031;  // "NTP1"
+
+esphome::ESPPreferenceObject drift_pref() {
+  return esphome::global_preferences->make_preference<DriftRecord>(esphome::fnv1_hash("ntp_driftfile"));
+}
+
+// Nothing stored. The host preferences read a file on first use and keep their data in memory afterwards. The
+// directory named here does not exist, so no file of an earlier run is read; reset() then empties the data kept in
+// memory.
+void clear_drift() {
+  static const bool dir = setenv("ESPHOME_PREFDIR", "/nonexistent-ntp-glue-prefs", 1) == 0;
+  CHECK(dir);
+  esphome::host::host_preferences->reset();
+}
+void put_drift(float freq_ppm, float skew_ppm, uint32_t magic = DRIFT_MAGIC) {
+  DriftRecord d{freq_ppm, skew_ppm, magic};
+  CHECK(drift_pref().save(&d));
+}
+bool get_drift(DriftRecord *d) { return drift_pref().load(d); }
+
+void save_on(esphome::ntp::NTPClient &client) { client.set_save_frequency(true); }
+
+// A client that reads and saves the frequency, started on what is stored.
+struct SavingBench : Bench {
+  SavingBench() : Bench("ntp.test", nullptr, false, save_on) {
+    this->t().servers.push_back({v4(192, 0, 2, 1)});
+    this->t().answer = FakeTransport::Answer::ADDRESS;
+    this->t().answer_addr = v4(192, 0, 2, 1);
+  }
+  double freq_ppm() const { return this->client.client_core()->model().freq * 1e6; }
+  double skew_ppm() const { return this->client.client_core()->discipline().freq_skew_ppm(); }
+  // Runs until `until_s` seconds after `start`, the time of the server running `ppm` fast against the raw clock from
+  // the moment `start` (the oscillator is slow by that much).
+  void run_drifting(int64_t start, double until_s, double ppm) {
+    const int64_t until = start + int64_t(until_s * 1e6);
+    while (g_raw < until) {
+      g_raw += 10000;
+      this->t().servers[0].ahead_us = int64_t(double(g_raw - start) * ppm * 1e-6);
+      this->client.loop();
+    }
+  }
+};
+
+}  // namespace
+
+// Where each rule of the saved frequency is written: the start frequency and its bound, 0 and an unknown bound when
+// nothing is stored, and the hold to max_frequency are in SPEC 6.1. The saving rules (1 h synchronised, 6 h apart,
+// 0.5 ppm) are in docs/dev/design.md ("The frequency and its skew are saved") and in the save_frequency option of
+// components/ntp/README.md. The rest pins the record as ntp_client.cpp reads it and is written in design.md next to
+// those rules.
+TEST_CASE("glue: a saved frequency is the starting frequency, with its skew, and is logged with the sign of the "
+          "oscillator") {
+  clear_drift();
+  put_drift(12.5f, 0.8f);
+  const std::string log = logged([&] {
+    SavingBench b;
+    CHECK(std::fabs(b.freq_ppm() - 12.5) < 1e-3);
+    CHECK(std::fabs(b.skew_ppm() - 0.8) < 1e-3);
+  });
+  CHECK(count(log, "Saved frequency -12.500 +/- 0.800 ppm read") == 1);
+  put_drift(-3.0f, 0.1f);
+  SavingBench b2;
+  CHECK(std::fabs(b2.freq_ppm() + 3.0) < 1e-3);
+  // A skew that is not positive or not finite is replaced by 2 ppm (implementation choice, written in design.md).
+  for (float skew : {0.0f, -1.0f, NAN, INFINITY}) {
+    put_drift(4.0f, skew);
+    SavingBench b3;
+    CHECK(std::fabs(b3.freq_ppm() - 4.0) < 1e-3);
+    CHECK(std::fabs(b3.skew_ppm() - 2.0) < 1e-3);
+  }
+}
+
+TEST_CASE("glue: a saved frequency is not used with save_frequency off, or when nothing is stored") {
+  clear_drift();
+  {
+    SavingBench none;
+    CHECK(none.freq_ppm() == 0.0);
+    CHECK(none.skew_ppm() > 1000.0);  // unknown
+  }
+  put_drift(12.5f, 0.8f);
+  Bench off;  // the bench turns saving off
+  CHECK(off.client.client_core()->model().freq == 0.0);
+  CHECK(off.client.client_core()->discipline().freq_skew_ppm() > 1000.0);
+}
+
+// A stored record with another size is not tested here: the host preferences return false from load() for it, so no
+// client code is involved.
+TEST_CASE("glue: a stored record with a wrong magic number or a bad frequency is ignored") {
+  clear_drift();
+  const struct {
+    float freq;
+    uint32_t magic;
+  } bad[] = {
+      {5.0f, 0},
+      {5.0f, DRIFT_MAGIC + 1},
+      {5.0f, 0x31505441},  // a wrong magic number
+      {NAN, DRIFT_MAGIC},
+      {INFINITY, DRIFT_MAGIC},
+      {-INFINITY, DRIFT_MAGIC},
+      {2000.0f, DRIFT_MAGIC},
+      {-2000.0f, DRIFT_MAGIC},
+      {1e30f, DRIFT_MAGIC},
+  };
+  for (const auto &r : bad) {
+    put_drift(r.freq, 1.0f, r.magic);
+    const std::string log = logged([&] {
+      SavingBench b;
+      CHECK(b.freq_ppm() == 0.0);
+      CHECK(b.skew_ppm() > 1000.0);
+    });
+    CHECK(count(log, "Saved frequency") == 0);
+  }
+}
+
+TEST_CASE("glue: a saved frequency just inside the 2000 ppm limit is read; beyond max_frequency it is held there, "
+          "with a warning (SPEC 6.1)") {
+  clear_drift();
+  for (float f : {1999.0f, -1999.0f}) {
+    put_drift(f, 1.0f);
+    const std::string log = logged([&] {
+      SavingBench b;
+      const double want = f > 0 ? 500.0 : -500.0;  // max_frequency is 500 ppm
+      CHECK(std::fabs(b.freq_ppm() - want) < 1e-3);
+    });
+    // The warning names the starting frequency as the oscillator sign: the opposite of the model.
+    const char *warn = f > 0 ? "beyond max_frequency (500 ppm): starting at -500 ppm"
+                             : "beyond max_frequency (500 ppm): starting at 500 ppm";
+    CHECK(count(log, warn) == 1);
+  }
+  put_drift(499.0f, 1.0f);
+  const std::string log = logged([&] {
+    SavingBench b;
+    CHECK(std::fabs(b.freq_ppm() - 499.0) < 1e-3);
+  });
+  CHECK(count(log, "beyond max_frequency") == 0);
+}
+
+TEST_CASE("glue: the frequency is saved after 1 h synchronised, with the sign of the model, and a restart starts "
+          "from it") {
+  clear_drift();
+  float saved = 0;
+  {
+    SavingBench b;
+    const int64_t start = g_raw;
+    b.run_drifting(start, 3500, 5.0);  // 58 min: synchronised for under an hour
+    CHECK(b.client.is_synchronized());
+    DriftRecord d{};
+    CHECK(!get_drift(&d));
+    b.run_drifting(start, 3700, 5.0);
+    REQUIRE(get_drift(&d));
+    CHECK(d.magic == DRIFT_MAGIC);
+    // The time of the server runs 5 ppm fast against the raw clock: UTC per raw is above 1.
+    CHECK(std::fabs(d.freq_ppm - 5.0) < 0.5);
+    CHECK(std::isfinite(d.skew_ppm));
+    CHECK(d.skew_ppm > 0);
+    CHECK(d.skew_ppm < 5.0);
+    saved = d.freq_ppm;
+  }
+  SavingBench again;
+  CHECK(std::fabs(again.freq_ppm() - double(saved)) < 1e-3);
+  CHECK(again.skew_ppm() < 5.0);
+}
+
+TEST_CASE("glue: nothing is saved with save_frequency off") {
+  clear_drift();
+  Bench b;
+  b.t().servers.push_back({v4(192, 0, 2, 1)});
+  b.t().answer = FakeTransport::Answer::ADDRESS;
+  b.t().answer_addr = v4(192, 0, 2, 1);
+  b.run(4000);
+  CHECK(b.client.is_synchronized());
+  DriftRecord d{};
+  CHECK(!get_drift(&d));
+}
+
+namespace {
+
+// Saves at 1 h, overwrites the stored record with a marker, then changes the rate of the server from 5 ppm to `to_ppm`
+// and runs until `until_s` seconds after the start. The result is whether the marker was replaced.
+bool saved_again_after_step(double to_ppm, double until_s) {
+  clear_drift();
+  SavingBench b;
+  const int64_t start = g_raw;
+  DriftRecord d{};
+  b.run_drifting(start, 3700, 5.0);
+  REQUIRE(get_drift(&d));
+  put_drift(-77.0f, 99.0f);
+  const int64_t change = g_raw;
+  const double offset_us = double(g_raw - start) * 5e-6;
+  const int64_t until = start + int64_t(until_s * 1e6);
+  while (g_raw < until) {
+    g_raw += 10000;
+    b.t().servers[0].ahead_us = int64_t(offset_us + double(g_raw - change) * to_ppm * 1e-6);
+    b.client.loop();
+  }
+  REQUIRE(get_drift(&d));
+  return d.skew_ppm != 99.0f;
+}
+
+}  // namespace
+
+TEST_CASE("glue: a changed frequency is not saved until 6 h after the last save") {
+  // 5.9 h after the write, and 6.4 h after it
+  CHECK(!saved_again_after_step(8.0, 6.9 * 3600));
+  CHECK(saved_again_after_step(8.0, 7.4 * 3600));
+}
+
+TEST_CASE("glue: the frequency is saved again only when it has moved by 0.5 ppm") {
+  const double until = 8.5 * 3600;  // 7.5 h after the write
+  CHECK(!saved_again_after_step(5.0, until));
+  CHECK(!saved_again_after_step(5.4, until));
+  CHECK(saved_again_after_step(5.6, until));
+  CHECK(saved_again_after_step(4.4, until));
+  CHECK(!saved_again_after_step(4.6, until));
+}
+
+TEST_CASE("glue: the hour before the first save counts synchronised time only, and a loss of the sources starts it "
+          "over") {
+  clear_drift();
+  SavingBench b;
+  b.run(1800);
+  CHECK(b.client.sync_state() == core::SyncState::SYNC_STATE_SYNCED);
+  // No server for 2.5 h: holdover (1 h by default), then unsynchronised.
+  b.t().servers[0].answers = false;
+  b.run(2.5 * 3600);
+  CHECK(b.client.sync_state() == core::SyncState::SYNC_STATE_UNSYNCED);
+  DriftRecord d{};
+  CHECK(!get_drift(&d));
+  b.t().servers[0].answers = true;
+  CHECK(b.run_until(1800, [&] { return b.client.sync_state() == core::SyncState::SYNC_STATE_SYNCED; }));
+  b.run(50 * 60);         // 50 min after it is synchronised again
+  CHECK(!get_drift(&d));  // 30 min + 50 min in all, but not in one stretch
+  b.run(15 * 60);
+  CHECK(get_drift(&d));
+}
+
+TEST_CASE("glue: the hour before the first save starts over after holdover too") {
+  clear_drift();
+  SavingBench b;
+  b.run(1800);
+  CHECK(b.client.sync_state() == core::SyncState::SYNC_STATE_SYNCED);
+  b.t().servers[0].answers = false;
+  CHECK(b.run_until(2.5 * 3600, [&] { return b.client.sync_state() == core::SyncState::SYNC_STATE_HOLDOVER; }));
+  b.t().servers[0].answers = true;
+  CHECK(b.run_until(1800, [&] { return b.client.sync_state() == core::SyncState::SYNC_STATE_SYNCED; }));
+  b.run(50 * 60);
+  DriftRecord d{};
+  CHECK(!get_drift(&d));
+  b.run(15 * 60);
+  CHECK(get_drift(&d));
 }

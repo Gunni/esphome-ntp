@@ -361,6 +361,10 @@ that smear with servers that leap (RFC 8633 3.7.1).
   [the client's page](../../components/ntp/README.md#dhcp-true-is-ethernet-only).
 - **The frequency and its skew are saved** in preferences after 1 h synced, at most every 6 h, and only after a
   change of at least 0.5 ppm.
+  The record ends in a magic number. A record with another magic number, or with a frequency that is not
+  finite or has a magnitude of 2000 ppm or more, is ignored. A saved skew that is not finite or not above 0 is replaced
+  by 2 ppm. The hour counts from when the client became synced and starts over whenever it is in another state,
+  holdover included.
 - **The core's sizes are defines.** `NTP_MAX_SOURCES` comes from the ntp platform's code generator, and
   `NTP_MAX_REFCLOCKS` from gps_pps's. Both are set with `cg.add_define` and end up in ESPHome's generated
   `defines.h`. `core_config.h` reads that file when there is one, as it does for `USE_NTP_SERVER_NTP`. The
