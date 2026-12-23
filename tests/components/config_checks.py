@@ -66,6 +66,36 @@ DEVICES = (
 # doesn't start with an indent; the error expected (None: accepted); a text the accepted config must show,
 # e.g. a warning (None: anything)). A config with `gps` builds for ESP32, else for the host.
 CASES: list[tuple[str, str, str | None, str | None]] = [
+    # The README forms of ntp.pause and ntp.resume with one client: no ID, an empty value, an empty map.
+    (
+        "pause-resume-no-id",
+        (
+            "time:\n  - platform: ntp\n    servers: [192.0.2.1]\n\ninterval:\n  - interval: 1h\n    then:\n"
+            "      - ntp.pause\n      - ntp.pause:\n      - ntp.pause: {}\n"
+            "      - ntp.resume\n      - ntp.resume:\n      - ntp.resume: {}\n"
+        ),
+        None,
+        None,
+    ),
+    (
+        "pause-resume-id",
+        (
+            "time:\n  - platform: ntp\n    id: ntp_time\n    servers: [192.0.2.1]\n\ninterval:\n  - interval: 1h\n    then:\n"
+            "      - ntp.pause: ntp_time\n      - ntp.resume:\n          id: ntp_time\n"
+        ),
+        None,
+        None,
+    ),
+    # With two clients an action needs the ID.
+    (
+        "pause-no-id-two-clients",
+        (
+            "time:\n  - platform: ntp\n    id: ntp_a\n    servers: [192.0.2.1]\n  - platform: ntp\n    id: ntp_b\n    servers: [192.0.2.2]\n\n"
+            "interval:\n  - interval: 1h\n    then:\n      - ntp.pause\n"
+        ),
+        "Too many candidates found for 'id' type 'ntp::NTPClient'",
+        None,
+    ),
     # ESPHome's wifi turns DHCP's NTP servers off on every connect: dhcp is Ethernet only.
     (
         "dhcp-wifi",
