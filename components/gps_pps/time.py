@@ -117,9 +117,10 @@ CONFIG_SCHEMA = cv.All(
                 cv.Range(min=cv.TimePeriod(seconds=2)),
             ),
             cv.Optional(CONF_MIN_SATELLITES, default=4): cv.int_range(min=0, max=64),
-            cv.Optional(
-                CONF_CAPTURE_PRECISION, default="2us"
-            ): cv.positive_time_period_microseconds,
+            cv.Optional(CONF_CAPTURE_PRECISION, default="2us"): cv.All(
+                cv.positive_time_period_microseconds,
+                cv.Range(min=cv.TimePeriod(microseconds=1)),
+            ),
             cv.Optional(
                 CONF_LOCK_MAX_JITTER, default="10us"
             ): cv.positive_time_period_microseconds,

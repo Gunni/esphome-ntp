@@ -52,7 +52,7 @@ time:
   Defaults to `4`.
 - **capture_precision** (*Optional*, [Time](https://esphome.io/guides/configuration-types/#time)): The
   uncertainty of an edge's time stamp. ntp_server sends it as the precision, and the client uses it as a
-  sample's dispersion. This is chrony's `precision`. Defaults to `2us`.
+  sample's dispersion. This is chrony's `precision`. At least `1us`. Defaults to `2us`.
 - **lock_max_jitter** (*Optional*, [Time](https://esphome.io/guides/configuration-types/#time)): The largest
   standard deviation of the fit at which the clock counts as locked. Defaults to `10us`.
 - **holdover** (*Optional*, [Time](https://esphome.io/guides/configuration-types/#time)): How long the clock
