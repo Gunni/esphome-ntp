@@ -54,7 +54,9 @@ time:
   uncertainty of an edge's time stamp. ntp_server sends it as the precision, and the client uses it as a
   sample's dispersion. This is chrony's `precision`. At least `1us`. Defaults to `2us`.
 - **lock_max_jitter** (*Optional*, [Time](https://esphome.io/guides/configuration-types/#time)): The largest
-  standard deviation of the fit at which the clock counts as locked. Defaults to `10us`.
+  standard deviation of the fit at which the clock counts as locked. The standard deviation of the fit is never
+  below `capture_precision`. So `capture_precision` must not exceed `lock_max_jitter`, and the config is refused
+  otherwise. Equal values are allowed. Defaults to `10us`.
 - **holdover** (*Optional*, [Time](https://esphome.io/guides/configuration-types/#time)): How long the clock
   stays synced after the edges stop. Defaults to `30min`.
 - **holdover_max_error** (*Optional*, [Time](https://esphome.io/guides/configuration-types/#time)): In
