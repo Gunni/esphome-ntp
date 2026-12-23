@@ -127,9 +127,9 @@ def ota_pause() -> None:
     ota.request_ota_state_listeners()
 
 
-# `ntp.pause: my_ntp` or `ntp.pause: {id: my_ntp}`
-_SIMPLE_ACTION_SCHEMA = cv.maybe_simple_value(
-    {cv.GenerateID(CONF_ID): cv.use_id(NTPClient)}, key=CONF_ID
+# `ntp.pause: my_ntp`, `ntp.pause: {id: my_ntp}`, or no ID with one client
+_SIMPLE_ACTION_SCHEMA = automation.maybe_simple_id(
+    {cv.GenerateID(CONF_ID): cv.use_id(NTPClient)}
 )
 automation.register_apply_action(
     "ntp.pause", _SIMPLE_ACTION_SCHEMA, automation.ApplyCall("pause()")
