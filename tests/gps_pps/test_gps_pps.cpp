@@ -31,6 +31,22 @@ TEST_CASE("gps_pps: civil dates to Unix time") {
     CHECK(nmea_to_unix(at(s)) == s);
 }
 
+TEST_CASE("gps_pps: second 60 of a leap second names the edge of the 00 that follows; second 61 is refused") {
+  Labeler l;
+  l.init(LabelerConfig{});
+  l.on_pulse(1000000);
+  NmeaTime leap = at(1798761599);  // 2026-12-31 23:59:59
+  leap.second = 60;
+  CHECK(l.on_nmea(1100000, leap) == NmeaStatus::NMEA_STATUS_LABEL_SET);
+  CHECK(l.on_pulse(2000000).utc_s == 1798761601);  // 23:59:60 counts as 00:00:00, so 00:00:01 comes next
+  Labeler m;
+  m.init(LabelerConfig{});
+  m.on_pulse(1000000);
+  leap.second = 61;
+  CHECK(m.on_nmea(1100000, leap) == NmeaStatus::NMEA_STATUS_BAD_DATE);
+  CHECK(!m.labelled());
+}
+
 TEST_CASE("gps_pps: the NMEA time after an edge names it, then the count runs") {
   Labeler l;
   LabelerConfig cfg;
