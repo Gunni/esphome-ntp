@@ -84,6 +84,13 @@ RUNS = [
         "  ntp_a: 6 100% it's",
     ),
     (
+        "a finding above its stack trace is shown",
+        ("a", "x.cpp:1:2: runtime error: overflow\n" + "    #0 frame\n" * 60, 1),
+        ("a", "", 0),
+        1,
+        "  ntp_a: x.cpp:1:2: runtime error: overflow",
+    ),
+    (
         "the output stands in for an empty error output",
         ("only out", "", 1),
         ("a", "", 0),

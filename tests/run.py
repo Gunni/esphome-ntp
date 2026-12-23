@@ -20,6 +20,7 @@ with --only sim selects nothing in the simulator and is not an error.
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 import re
 import shlex
@@ -102,7 +103,8 @@ def same_output(first: Path, second: Path) -> int:
             + "; ".join(f"{p.name} {how_it_ended(r.returncode)}" for p, r in failed)
         )
         for p, r in failed:
-            tail = (r.stderr.strip() or r.stdout.strip()).splitlines()[-5:]
+            # Long enough for a sanitizer report, which has the finding at its top.
+            tail = (r.stderr.strip() or r.stdout.strip()).splitlines()[-80:]
             for line in tail:
                 print(f"  {p.name}: {line}")
         return 1
@@ -137,6 +139,9 @@ def main() -> int:
         help="address families to build: dual (everything), v4 / v6 (core tests only), or all three",
     )
     args = ap.parse_args()
+    if args.sanitize == "address":
+        # A finding aborts the program (-fno-sanitize-recover=undefined); the trace says where it comes from.
+        os.environ.setdefault("UBSAN_OPTIONS", "print_stacktrace=1")
 
     if shutil.which("cmake") is None:
         print("cmake not found on PATH", file=sys.stderr)
