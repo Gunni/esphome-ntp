@@ -10,7 +10,7 @@ suite. Run the commands from the repo root.
 These need CMake and a C++17 compiler (g++ or clang++). They need no network and no ESPHome.
 
     python3 tests/run.py                        # unit tests + simulator
-    python3 tests/run.py --sanitize address     # under ASan + UBSan
+    python3 tests/run.py --sanitize address     # under ASan + UBSan; a UBSan finding fails the run
     python3 tests/run.py --sanitize thread      # under TSan (the seqlock test)
     python3 tests/run.py --only sim --sim-args "--scenario wifi_1 --verbose"
     python3 tests/run.py --families dual        # the dual-stack build only (by default the core
