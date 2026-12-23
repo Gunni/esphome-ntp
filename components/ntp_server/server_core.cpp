@@ -30,8 +30,9 @@ int8_t precision_from_us(double us) {
   return int8_t(l);
 }
 
-void RateLimiter::init(const ServerConfig &cfg) {
+void RateLimiter::init(const ServerConfig &cfg, ntpc::RandomSource *rng) {
   this->cfg_ = cfg;
+  this->rng_ = rng;
   if (this->cfg_.max_clients < 1)
     this->cfg_.max_clients = 1;
   if (this->cfg_.max_clients > MAX_CLIENTS)
@@ -101,6 +102,8 @@ inline Action RateLimiter::take_token_(Entry &entry, int64_t raw, DropReason *wh
     entry.tokens -= 1.0;
     return Action::ACTION_REPLY;
   }
+  if ((this->rng_->next_u32() & ((1u << RATE_LEAK_SHIFT) - 1)) == 0)
+    return Action::ACTION_REPLY;
   if (raw - entry.last_kod_raw >= this->cfg_.rate_interval_us) {
     entry.last_kod_raw = raw;
     return Action::ACTION_KOD;
@@ -116,13 +119,13 @@ Action RateLimiter::check(const Address &a, int64_t raw, DropReason *why, bool *
   return this->take_token_(entry, raw, why);
 }
 
-void Responder::init(const ServerConfig &cfg, const ntpc::PreciseClock *c1, const ntpc::PreciseClock *c2,
-                     const ntpc::PreciseClock *c3) {
+void Responder::init(const ServerConfig &cfg, ntpc::RandomSource *rng, const ntpc::PreciseClock *c1,
+                     const ntpc::PreciseClock *c2, const ntpc::PreciseClock *c3) {
   this->cfg_ = cfg;
   this->clocks_[0] = c1;
   this->clocks_[1] = c2;
   this->clocks_[2] = c3;
-  this->limiter_.init(cfg);
+  this->limiter_.init(cfg, rng);
   this->info_.store(SourceInfo{});
 }
 

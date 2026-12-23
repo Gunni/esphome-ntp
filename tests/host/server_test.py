@@ -204,9 +204,14 @@ def raw_checks(port: int, failures: list[str]) -> None:
     if r6 is not None and (r6[0] != 3 or r6[1] != b"LOCL"):
         failures.append(f"server over IPv6: stratum {r6[0]}, refid {r6[1]!r}")
 
+    # The first requests up to the burst (8) are all answered. Each later one is answered with probability 1/4 (the
+    # leak), and the first of the others gets the one KoD RATE of the interval. With 100 requests over the limit
+    # the number answered is binomial (100, 1/4): fewer than 3 or more than 54 each has a probability below 5e-10,
+    # so the test fails by chance with a probability below 1e-9. No KoD at all needs all 100 answered, 4^-100.
+    burst, over = 8, 100
     b = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     b.bind(("127.0.0.2", 0))
-    for _ in range(20):
+    for _ in range(burst + over):
         b.sendto(request(), ("127.0.0.1", port))
     b.settimeout(0.5)
     replies = kods = 0
@@ -220,9 +225,14 @@ def raw_checks(port: int, failures: list[str]) -> None:
     except TimeoutError:
         pass
     b.close()
-    print(f"  burst of 20: {replies} replies, {kods} KoD RATE")
-    if replies != 8 or kods != 1:
-        failures.append(f"burst: {replies} replies / {kods} KoD (expected 8 / 1)")
+    leaked = replies - burst
+    print(
+        f"  burst of {burst + over}: {replies} replies ({leaked} over the limit), {kods} KoD RATE"
+    )
+    if not 3 <= leaked <= 54 or kods != 1:
+        failures.append(
+            f"burst: {leaked} of {over} over the limit answered (expected 3 to 54), {kods} KoD (expected 1)"
+        )
 
 
 def info_checks(log: str, want_refid: bytes, now: float, failures: list[str]) -> None:

@@ -97,7 +97,7 @@ void units(const ntp::core::ModelSnapshot &m, int64_t raw) {
 
 int main() {
   srv::Responder r;
-  r.init(srv::ServerConfig{}, nullptr);
+  r.init(srv::ServerConfig{}, nullptr, nullptr);
   main_loop_tick(r);
   tcpip_callback(r);
   ntp::core::SeqLockWriter<ntp::core::ModelSnapshot> model;
