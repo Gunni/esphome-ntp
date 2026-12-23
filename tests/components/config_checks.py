@@ -684,6 +684,38 @@ GENERATED: list[tuple[str, str, list[str]]] = [
         + "    servers:\n      - address: ntp.example.com\n        min_samples: 3\n        max_samples: 1\n",
         ["8, 0, 3, 1);"],
     ),
+    # The `prefer` of a server is the third argument of add_server() and its `iburst` the sixth. The options of a
+    # reference clock are the second to fifth arguments of add_refclock(): `prefer`, `trust`, `require`, `noselect`.
+    # Over the two clocks, prefer, trust and require each get a distinct pair of values, so a swap of two arguments
+    # shows.
+    (
+        "generated-server-iburst",
+        NTP
+        + "    servers:\n      - address: ntp.example.com\n        prefer: true\n        iburst: false\n"
+        "      - 192.0.2.1\n",
+        [
+            'add_server("ntp.example.com", 123, true, 6, 10, false, 8, 0, 6, 0);',
+            'add_server("192.0.2.1", 123, false, 6, 10, true, 8, 0, 6, 0);',
+        ],
+    ),
+    (
+        "generated-refclock-opts",
+        TWO_GPS.format(
+            first="    prefer: true\n    trust: true\n",
+            second="    prefer: true\n    require: true\n",
+        ),
+        [
+            "add_refclock(clock_a->refclock(), true, true, false, false, 0x50505330, 4, 64)",
+            "add_refclock(clock_b->refclock(), true, false, true, false, 0x50505331, 4, 64)",
+        ],
+    ),
+    (
+        "generated-clock-noselect",
+        TWO_GPS.format(first="    noselect: true\n", second=""),
+        [
+            "add_refclock(clock_a->refclock(), false, false, false, true, 0x50505330, 4, 64)"
+        ],
+    ),
     # A standalone gps_pps (no ntp_id) has a refid too: what ntp_server sends while it serves it. Default PPS0,
     # the default for a first reference clock. It is no reference clock of a client: no slot.
     (
