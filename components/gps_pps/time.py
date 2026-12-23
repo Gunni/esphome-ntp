@@ -112,9 +112,10 @@ CONFIG_SCHEMA = cv.All(
                     max=cv.TimePeriod(milliseconds=990),
                 ),
             ),
-            cv.Optional(
-                CONF_NMEA_TIMEOUT, default="10min"
-            ): cv.positive_time_period_microseconds,
+            cv.Optional(CONF_NMEA_TIMEOUT, default="10min"): cv.All(
+                cv.positive_time_period_microseconds,
+                cv.Range(min=cv.TimePeriod(seconds=2)),
+            ),
             cv.Optional(CONF_MIN_SATELLITES, default=4): cv.int_range(min=0, max=64),
             cv.Optional(
                 CONF_CAPTURE_PRECISION, default="2us"

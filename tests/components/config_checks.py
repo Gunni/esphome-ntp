@@ -319,6 +319,25 @@ CASES: list[tuple[str, str, str | None, str | None]] = [
         "give at least one server",
         None,
     ),
+    # The NMEA time comes once a second. A timeout under 2 s (1 s plus margin) can leave edges untrusted.
+    (
+        "nmea-timeout-zero",
+        GPS + "    nmea_timeout: 0s\n",
+        "value must be at least 2s",
+        None,
+    ),
+    (
+        "nmea-timeout-just-under",
+        GPS + "    nmea_timeout: 1999ms\n",
+        "value must be at least 2s",
+        None,
+    ),
+    (
+        "nmea-timeout-minimum",
+        GPS + "    nmea_timeout: 2s\n",
+        None,
+        None,
+    ),
     # ESPHome's `time: platform: gps` on gps_pps's hub would never see an update.
     (
         "gps-time-same-hub",
