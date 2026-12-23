@@ -63,6 +63,18 @@ def _refclock(config: ConfigType) -> ConfigType:
     return config
 
 
+def _lock_jitter(config: ConfigType) -> ConfigType:
+    precision = config[CONF_CAPTURE_PRECISION].total_microseconds
+    jitter = config[CONF_LOCK_MAX_JITTER].total_microseconds
+    if precision > jitter:
+        raise cv.Invalid(
+            f"{CONF_CAPTURE_PRECISION} ({precision} us) is above {CONF_LOCK_MAX_JITTER} ({jitter} us): "
+            f"the fit never gets below the precision, so the clock never locks. Set {CONF_LOCK_MAX_JITTER} "
+            f"to at least {CONF_CAPTURE_PRECISION}"
+        )
+    return config
+
+
 def _refclocks(full: ConfigType, ntp_id: object) -> list[ConfigType]:
     """The reference clocks of one ntp client, in the order they are configured."""
     return [
@@ -143,6 +155,7 @@ CONFIG_SCHEMA = cv.All(
         }
     ).extend(cv.polling_component_schema("10s")),
     _refclock,
+    _lock_jitter,
     cv.only_on_esp32,
     only_on_supported,
 )

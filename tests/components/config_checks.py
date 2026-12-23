@@ -319,6 +319,31 @@ CASES: list[tuple[str, str, str | None, str | None]] = [
         "give at least one server",
         None,
     ),
+    # The fit never gets below the precision, so a precision above lock_max_jitter never locks.
+    (
+        "precision-above-jitter",
+        GPS + "    capture_precision: 20us\n",
+        "capture_precision (20 us) is above lock_max_jitter (10 us)",
+        None,
+    ),
+    (
+        "precision-just-over",
+        GPS + "    capture_precision: 11us\n    lock_max_jitter: 10us\n",
+        "capture_precision (11 us) is above lock_max_jitter (10 us)",
+        None,
+    ),
+    (
+        "precision-equals-jitter",
+        GPS + "    capture_precision: 10us\n    lock_max_jitter: 10us\n",
+        None,
+        None,
+    ),
+    (
+        "precision-with-jitter",
+        GPS + "    capture_precision: 20us\n    lock_max_jitter: 20us\n",
+        None,
+        None,
+    ),
     # A precision of 0 gives the fit weights that divide by 0.
     (
         "precision-zero",
