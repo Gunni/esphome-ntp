@@ -55,6 +55,7 @@ class FakeTransport final : public Transport {
     bool answers{true};
     int64_t ahead_us{0};
     double root_dispersion_s{0.001};
+    uint8_t leap{0};  // the leap indicator of its replies, until the leap second (LEAP_AT_RAW)
   };
   std::vector<Server> servers;
   // What a name resolves to next: unset (PENDING) until a test says; then each resolve() gets this answer.
@@ -89,7 +90,7 @@ class FakeTransport final : public Transport {
     this->sent.push_back(s);
     for (const Server &s : this->servers) {
       if (s.addr == to.addr && s.answers && to.port == core::NTP_PORT)
-        this->queue.push_back(this->reply_(slot, to, buf, len, s.ahead_us, s.root_dispersion_s));
+        this->queue.push_back(this->reply_(slot, to, buf, len, s.ahead_us, s.root_dispersion_s, s.leap));
     }
     return true;
   }
@@ -140,11 +141,12 @@ class FakeTransport final : public Transport {
 
   // A reply as the server at `from` would send it now (the true time + ahead_us), arriving 2.05 ms later.
   RxPacket reply_(int slot, const Endpoint &from, const uint8_t *req, size_t len, int64_t ahead_us,
-                  double root_dispersion_s = 0.001) const {
+                  double root_dispersion_s = 0.001, uint8_t leap = 0) const {
     core::Packet q{};
     core::decode(req, len, q);
     const int64_t true_us = true_utc_us(g_raw) + ahead_us;
     core::Packet p{};
+    p.leap = g_raw >= LEAP_AT_RAW ? 0 : leap;
     p.version = 4;
     p.mode = core::Mode::MODE_SERVER;
     p.stratum = 2;
@@ -165,7 +167,10 @@ class FakeTransport final : public Transport {
     core::encode(p, r.data);
     return r;
   }
-  static int64_t true_utc_us(int64_t raw) { return TRUE0_US + raw; }
+  static int64_t true_utc_us(int64_t raw) { return TRUE0_US + raw + (raw >= LEAP_AT_RAW ? LEAP_STEP_US : 0); }
+  // The UTC of the servers steps by LEAP_STEP_US at this raw time: a leap second (-1 s inserted, +1 s deleted).
+  static inline int64_t LEAP_AT_RAW = INT64_MAX;
+  static inline int64_t LEAP_STEP_US = 0;
   // A day after the build. The first guess of the client is the pinned build time, so its first sync is a step.
   static inline int64_t TRUE0_US = 0;
 
@@ -221,6 +226,8 @@ struct Bench {
   Bench(std::initializer_list<const char *> names, core::Refclock *refclock = nullptr, bool trust = false,
         void (*configure)(NTPClient &) = nullptr) {
     FakeTransport::TRUE0_US = (int64_t(App.get_build_time()) + 86400) * 1000000;
+    FakeTransport::LEAP_AT_RAW = INT64_MAX;
+    FakeTransport::LEAP_STEP_US = 0;
     this->client.set_set_system_time(false);
     this->client.set_save_frequency(false);
     if (configure != nullptr)
@@ -1151,4 +1158,119 @@ TEST_CASE("glue: ntp_server sends no reply while an OTA runs; after an error it 
   const srv::core::Address from = srv::core::Address::v4(0x0100000A, 40000);  // 10.0.0.1
   CHECK(const_cast<srv::core::Responder &>(server.responder()).handle(req, sizeof(req), g_raw, from, out) ==
         srv::core::Action::ACTION_REPLY);
+}
+
+namespace {
+// The first last day of June or December, at least two days after the build, as a Unix day number.
+int64_t first_leap_day() {
+  int64_t day = int64_t(esphome::App.get_build_time()) / 86400 + 2;
+  while (!core::is_leap_second_day(day))
+    day++;
+  return day;
+}
+
+// The leap indicator in the reply that the server sends now.
+uint8_t served_leap(esphome::ntp_server::NTPServer &server) {
+  const BothContexts both;
+  namespace srv = esphome::ntp_server;
+  server.setup();
+  uint8_t req[core::NTP_PACKET_SIZE], out[core::NTP_PACKET_SIZE];
+  core::Packet q{};
+  q.version = 4;
+  q.mode = core::Mode::MODE_CLIENT;
+  q.transmit_ts = core::NtpTimestamp{0x1122334455667788ULL};
+  core::encode(q, req);
+  const srv::core::Address from = srv::core::Address::v4(0x0200000A, 40000);  // 10.0.0.2
+  REQUIRE(const_cast<srv::core::Responder &>(server.responder()).handle(req, sizeof(req), g_raw, from, out) ==
+          srv::core::Action::ACTION_REPLY);
+  core::Packet p{};
+  REQUIRE(core::decode(out, sizeof(out), p));
+  return p.leap;
+}
+
+// The same for an ntp_server on top of the client.
+uint8_t served_leap(esphome::ntp::NTPClient &client) {
+  esphome::ntp_server::NTPServer server(&client);
+  return served_leap(server);
+}
+
+// A leap second on a bench: the one server announces `li` and steps its time by `step_us` at `lead_us` after the
+// start, which is 300.5 s before the end of the last day of June or December. A lead of 300.5 s puts the step at
+// midnight (an insertion), 299.5 s at one second before it (a deletion).
+void leap_second(uint8_t li, int64_t lead_us, int64_t step_us, const char *set_log) {
+  Bench b("192.0.2.1");
+  b.t().servers.push_back({ip("192.0.2.1")});
+  b.t().servers.back().leap = li;
+  FakeTransport::TRUE0_US = (first_leap_day() + 1) * 86400LL * 1000000 - 300500000 - g_raw;
+  FakeTransport::LEAP_AT_RAW = g_raw + lead_us;
+  FakeTransport::LEAP_STEP_US = step_us;
+  const int64_t leap_raw = FakeTransport::LEAP_AT_RAW;
+  std::vector<int64_t> steps, step_raw;
+  int syncs = 0;
+  b.client.add_on_step_callback([&](int64_t us) {
+    steps.push_back(us);
+    step_raw.push_back(g_raw);
+  });
+  b.client.add_on_time_sync_callback([&] { syncs++; });
+  const std::string before = logged([&] { b.run(leap_raw / 1000000.0 - g_raw / 1000000.0 - 10); });
+  CHECK(b.client.is_synchronized());
+  CHECK(steps.size() == 1);  // the first sync
+  CHECK(syncs == 1);
+  CHECK(count(before, set_log) == 1);
+  CHECK(count(before, "was stepped for leap second") == 0);
+  CHECK(served_leap(b.client) == li);  // sent on as armed
+  const std::string across = logged([&] { b.run(20); });
+  // The step lands on the second of the leap, calls the on_step and on_time_sync callbacks, and is not a correction.
+  REQUIRE(steps.size() == 2);
+  CHECK(steps.back() == step_us);
+  CHECK(step_raw.back() >= leap_raw && step_raw.back() - leap_raw <= 20000);
+  CHECK(syncs == 2);
+  CHECK(count(across, "System clock was stepped for leap second") == 1);
+  CHECK(count(across, "System clock status reset after leap second") == 1);
+  CHECK(std::fabs(b.error_us()) < 5000.0);
+  CHECK(b.client.status().leap == core::LEAP_NONE && !b.client.status().leap_armed);
+  CHECK(served_leap(b.client) == core::LEAP_NONE);  // dropped once applied
+}
+}  // namespace
+
+TEST_CASE("glue: an inserted second is logged, calls on_step, and ntp_server sends the warning") {
+  leap_second(core::LEAP_INSERT, 300500000, -1000000, "System clock status set to insert leap second");
+}
+
+TEST_CASE("glue: a deleted second is logged, calls on_step, and ntp_server sends the warning") {
+  leap_second(core::LEAP_DELETE, 299500000, 1000000, "System clock status set to delete leap second");
+}
+
+TEST_CASE("glue: a leap warning on a day that is not the last of June or December is not set, logged or sent on") {
+  Bench b("192.0.2.1");
+  b.t().servers.push_back({ip("192.0.2.1")});
+  b.t().servers.back().leap = core::LEAP_INSERT;
+  FakeTransport::TRUE0_US = (first_leap_day() - 1) * 86400LL * 1000000 + 43200 * 1000000LL - g_raw;
+  const std::string log = logged([&] { b.run(120); });
+  REQUIRE(b.client.is_synchronized());
+  CHECK(b.client.status().leap == core::LEAP_INSERT && !b.client.status().leap_armed);
+  CHECK(count(log, "leap second") == 0);
+  CHECK(served_leap(b.client) == core::LEAP_NONE);
+}
+
+TEST_CASE("glue: a warning that the servers take back is logged as not set") {
+  Bench b("192.0.2.1");
+  b.t().servers.push_back({ip("192.0.2.1")});
+  b.t().servers.back().leap = core::LEAP_INSERT;
+  FakeTransport::TRUE0_US = (first_leap_day() + 1) * 86400LL * 1000000 - 3000 * 1000000LL - g_raw;
+  int steps = 0;
+  b.client.add_on_step_callback([&](int64_t) { steps++; });
+  const std::string set = logged([&] { b.run(300); });
+  REQUIRE(b.client.is_synchronized() && b.client.status().leap_armed);
+  CHECK(count(set, "System clock status set to insert leap second") == 1);
+  b.t().servers.back().leap = 0;
+  const std::string withdrawn = logged([&] { b.run(300); });
+  CHECK(count(withdrawn, "System clock status set to not insert/delete leap second") == 1);
+  CHECK(!b.client.status().leap_armed && steps == 1);
+}
+
+TEST_CASE("glue: ntp_server with only its local clock sends no leap warning, and is not marked unsynchronised") {
+  esphome::ntp_server::NTPServer server;
+  server.set_local_stratum(10);
+  CHECK(served_leap(server) == core::LEAP_NONE);
 }
