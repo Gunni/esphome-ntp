@@ -66,6 +66,27 @@ TEST_CASE("refclock: samples are taken in batches; old, future and out-of-order 
   CHECK(rc.last_filtered().delay_us == 0.0 && rc.last_filtered().stratum == 0);
 }
 
+TEST_CASE("refclock: filter is how many of the newest samples a poll takes") {
+  for (const int filter : {1, 4, 64}) {
+    Queue clock;
+    RefclockSource rc;
+    RefclockConfig cfg;
+    cfg.poll = 4;
+    cfg.filter = filter;
+    rc.start(&clock, cfg, 100 * S);
+    const ModelSnapshot m = model_at_utc0();
+    int64_t epoch = 0;
+    bool epoch_set = false;
+    for (int k = 0; k < 20; k++)
+      clock.second((80 + k) * S);  // 80 .. 99 s
+    rc.tick(100 * S, m, epoch, epoch_set, 1.0);
+    REQUIRE(rc.has_filtered());
+    // The mean of the newest `filter` seconds, from 99 - filter + 1 to 99 (all 20 when the filter is longer).
+    const int held = filter < 20 ? filter : 20;
+    CHECK(rc.last_filtered().raw == (99 + (99 - held + 1)) * S / 2);
+  }
+}
+
 TEST_CASE("refclock: a poll every 2^P s records whether the interval had a sample; empty: a selection runs") {
   Queue clock;
   RefclockSource rc;
@@ -108,6 +129,62 @@ TEST_CASE("refclock: a new generation drops everything learned; a shift moves it
   const double y = rc.last_filtered().y_us;
   rc.shift(-1e6);
   CHECK_NEAR(rc.last_filtered().y_us, y - 1e6, 0.0);
+}
+
+TEST_CASE("refclock: after a relabel the samples of the new generation are kept") {
+  Queue clock;
+  RefclockSource rc;
+  rc.start(&clock, RefclockConfig{}, 0);
+  const ModelSnapshot m = model_at_utc0();
+  int64_t epoch = 0;
+  bool epoch_set = false;
+  for (int64_t t = 0; t <= 200 * S; t += S) {
+    clock.second(t, 0.0, t < 100 * S ? 0 : 1);  // relabelled at 100 s
+    rc.tick(t, m, epoch, epoch_set, 1.0);
+  }
+  // The polls after the relabel add up; only a change of the label clears the statistics.
+  CHECK(rc.statistics().size() >= 4);
+}
+
+TEST_CASE("refclock: require is met by the clock being followed") {
+  test_util::TestRng rng(4);
+  ClientConfig cc;
+  cc.build_time_unix_s = UTC0 / S - 86400;
+  ClientCore core(cc, rng, 0);
+  Queue clock;
+  RefclockConfig cfg;
+  cfg.reference_id = make_refid('P', 'P', 'S', 0);
+  cfg.require = true;
+  REQUIRE(core.add_refclock(&clock, cfg, 0) == 0);
+  for (int64_t t = 0; t <= 120 * S; t += S) {
+    clock.second(t, 0.0);
+    core.tick(t);
+  }
+  CHECK(core.state() == SyncState::SYNC_STATE_SYNCED);
+  CHECK(core.status(120 * S).selected_refclock == 0);
+}
+
+TEST_CASE("refclock: prefer decides which of two agreeing clocks is followed") {
+  for (const bool prefer : {false, true}) {
+    test_util::TestRng rng(4);
+    ClientConfig cc;
+    cc.build_time_unix_s = UTC0 / S - 86400;
+    ClientCore core(cc, rng, 0);
+    Queue first, second;
+    RefclockConfig a, b;
+    a.reference_id = make_refid('P', 'P', 'S', 0);
+    b.reference_id = make_refid('P', 'P', 'S', 1);
+    b.prefer = prefer;
+    REQUIRE(core.add_refclock(&first, a, 0) == 0);
+    REQUIRE(core.add_refclock(&second, b, 0) == 1);
+    for (int64_t t = 0; t <= 120 * S; t += S) {
+      first.second(t);
+      second.second(t);
+      core.tick(t);
+    }
+    REQUIRE(core.state() == SyncState::SYNC_STATE_SYNCED);
+    CHECK(core.status(120 * S).selected_refclock == (prefer ? 1 : 0));
+  }
 }
 
 TEST_CASE("refclock: followed by the client at stratum 1 with its refid; noselect is never followed") {
