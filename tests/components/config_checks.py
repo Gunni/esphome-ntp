@@ -319,6 +319,19 @@ CASES: list[tuple[str, str, str | None, str | None]] = [
         "give at least one server",
         None,
     ),
+    # A precision of 0 gives the fit weights that divide by 0.
+    (
+        "precision-zero",
+        GPS + "    capture_precision: 0us\n",
+        "value must be at least 1us",
+        None,
+    ),
+    (
+        "precision-minimum",
+        GPS + "    capture_precision: 1us\n",
+        None,
+        None,
+    ),
     # The NMEA time comes once a second. A timeout under 2 s (1 s plus margin) can leave edges untrusted.
     (
         "nmea-timeout-zero",

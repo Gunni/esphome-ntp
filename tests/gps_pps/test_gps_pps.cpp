@@ -491,3 +491,26 @@ TEST_CASE("gps_pps: take_samples() hands the trusted edges to the ntp client (nt
   sim.run(c, 35, 40);
   CHECK(c.take_samples(sim.raw_at(40.5e6), s, 16) == 0);
 }
+
+// A capture_precision of 1 µs is the smallest the config accepts. The fit weights divide by it, so nothing the
+// clock publishes may be NaN or infinite.
+TEST_CASE("gps_pps: the smallest capture_precision publishes a finite model") {
+  Sim sim;
+  PpsClock c;
+  PpsClockConfig cfg = gps_sim::default_config();
+  cfg.capture_precision_us = 1.0;
+  CHECK(cfg.lock_max_jitter_us == 10.0);
+  gps_sim::boot(c, sim, cfg);
+  int finite = 0;
+  for (int64_t k = 0; k < 120; k++) {
+    sim.run(c, k, k + 1);
+    const esphome::ntp::core::ModelSnapshot m = c.published().load();
+    const double fields[] = {m.utc0_frac, m.freq, m.slew, m.err0_us, m.err_rate};
+    bool ok = true;
+    for (double f : fields)
+      ok = ok && std::isfinite(f);
+    finite += ok ? 1 : 0;
+  }
+  CHECK(finite == 120);
+  CHECK(c.state() == PpsState::PPS_STATE_LOCKED);
+}
