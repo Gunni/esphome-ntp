@@ -385,6 +385,44 @@ TEST_CASE("glue: a name without an address is not polled; its iburst runs once i
   CHECK(std::fabs(b.error_us()) < 100.0);
 }
 
+TEST_CASE("glue: the options of a server and of a reference clock reach their sources") {
+  static esphome::ntp::FakeRefclock pps[2];
+  for (auto &p : pps)
+    p.stop();
+  // Every argument has a value that differs from those of its neighbours, so one passed on in the place of another
+  // shows. Over the two clocks, prefer, trust and require each get a distinct pair of values.
+  Bench b(std::initializer_list<const char *>{}, nullptr, false, [](esphome::ntp::NTPClient &c) {
+    c.add_server("192.0.2.1", 1123, true, 5, 7, false, 6, 3, 4, 9);
+    c.add_refclock(&pps[0], true, true, false, false, 0x50505330, 5, 20);
+    c.add_refclock(&pps[1], true, false, true, false, 0x50505331, 6, 21);
+  });
+  const core::Source &s = b.client.client_core()->source(b.client.server_source(0));
+  const core::SourceConfig &sc = s.config();
+  CHECK(sc.prefer && !sc.iburst);
+  CHECK(sc.min_poll == 5 && sc.max_poll == 7 && sc.poll_target == 6);
+  CHECK(sc.filter == 3 && sc.min_samples == 4 && sc.max_samples == 9);
+  const core::RefclockConfig &first = b.client.client_core()->refclock(0).config();
+  CHECK(first.prefer && first.trust && !first.require && !first.noselect);
+  CHECK(first.reference_id == 0x50505330 && first.poll == 5 && first.filter == 20);
+  const core::RefclockConfig &second = b.client.client_core()->refclock(1).config();
+  CHECK(second.prefer && !second.trust && second.require && !second.noselect);
+  CHECK(second.reference_id == 0x50505331 && second.poll == 6 && second.filter == 21);
+  // Without iburst the first request is alone: the next one comes after the poll interval, 2^5 s. It goes to the port
+  // of the server.
+  b.run(20);
+  REQUIRE(b.t().sent.size() == 1);
+  CHECK(b.t().sent[0].to.port == 1123);
+}
+
+TEST_CASE("glue: noselect of a reference clock reaches its source") {
+  static esphome::ntp::FakeRefclock pps;
+  pps.stop();
+  Bench b(std::initializer_list<const char *>{}, nullptr, false,
+          [](esphome::ntp::NTPClient &c) { c.add_refclock(&pps, false, false, false, true, 0x50505330, 4, 64); });
+  const core::RefclockConfig &rc = b.client.client_core()->refclock(0).config();
+  CHECK(rc.noselect && !rc.prefer && !rc.trust && !rc.require);
+}
+
 TEST_CASE("glue: a name is not resolved again while its server answers; another server after it is a new source") {
   Bench b("pool.test");  // a name with several addresses: each resolve may give another one
   const core::IpAddress a = v4(192, 0, 2, 1), other = v4(192, 0, 2, 2);
