@@ -163,7 +163,8 @@ checks which addresses each server answers on, and that each client syncs.
 
 ## clknetsim: chrony's simulation tests
 
-    python3 tests/clknetsim/run.py              # everything, ~4 min after the builds
+    python3 tests/clknetsim/run.py              # everything, one scenario at a time
+    python3 tests/clknetsim/run.py -j 15        # the scenarios side by side, same report in the same order
     python3 tests/clknetsim/run.py --list       # the scenarios; --only a,b runs some
 
 [clknetsim](https://github.com/mlichvar/clknetsim) is the simulator behind chrony's `test/simulation`. It runs
@@ -175,6 +176,11 @@ simulated system clock, which the client steps and slews as it does on a device.
 
 It needs chronyd (in `CHRONYD` or on the PATH, else it reports SKIPPED), git, make and a compiler. It runs on
 Linux only.
+
+`-j N` simulates N scenarios at the same time (a value below 1 runs one at a time). Every scenario has a separate
+run folder and socket folder, and every simulation uses the same seed (`SEED` in `run.py`), so the results do not
+depend on N. Each scenario still has the 10 minute limit of `run.py`, which is wall time, so a width above the
+number of cores can push a long scenario over it. The report is printed in scenario order.
 
 The scenarios, their networks and their pass limits are chrony 4.8's, with `test.common`'s defaults unless the
 test changes them. After `max_sync_time` the test checks the clock's maximum and RMS time and frequency error,
@@ -292,11 +298,16 @@ with the end of its output. With `dhcp: true` the code generator sets `CONFIG_LW
 
 | job | what it runs | time |
 | --- | --- | --- |
-| `lint` | `tests/lint.py` and `build.py --config-only` | |
+| `lint` | `tests/lint.py`, `build.py --config-only` and `config_checks.py` | |
 | `unit` | `tests/run.py` plain, under ASan + UBSan and under TSan | ~2 min each |
 | `host` | `tests/glue/run.py` and the `tests/host/*_test.py` | ~15 min |
 | `compile` | every compile test, one job per group | ~10 min cold, less with the caches |
-| `clknetsim` | `tests/clknetsim/run.py` | ~10 min |
+| `clknetsim` | `tests/clknetsim/run.py -j` with one worker per core | ~6 min, an estimate: the builds and about 990 s of scenarios on 4 cores |
+| `gates` | release gates 1 and 2: `tests/clknetsim/baseline.py --build-only`, then `tests/clknetsim/baseline_gate.py` (see [Release gates](#release-gates)) | |
+
+`config_checks.py` runs its cases side by side as well (`-j N`, default the number of cores up to 8, a value
+below 1 runs one at a time) and prints the report in case order. It needs no ESP-IDF download, because `esphome
+config` and `compile --only-generate` stop before the toolchain.
 
 ESPHome comes from `tests/requirements.txt`. chronyd is chrony 4.8, built from its release tarball and pinned by
 SHA-256, not the runner's package. The workflow runs on every push to any branch and every pull request. You can also
