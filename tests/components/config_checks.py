@@ -240,14 +240,14 @@ CASES: list[tuple[str, str, str | None, str | None]] = [
         "refclock-filter-range",
         GPS + "    set_system_time: false\n    ntp_id: ntp_time\n    filter: 65\n"
         "  - platform: ntp\n    id: ntp_time\n",
-        "filter",
+        "value must be at most 64",
         None,
     ),
     # `min_samples` / `max_samples`: 0 and up (the core clamps them).
     (
         "server-max-samples-range",
         "    servers:\n      - address: ntp.example.com\n        max_samples: -1\n",
-        "max_samples",
+        "value must be at least 0",
         None,
     ),
     (
@@ -260,7 +260,7 @@ CASES: list[tuple[str, str, str | None, str | None]] = [
     (
         "server-filter-range",
         "    servers:\n      - address: ntp.example.com\n        filter: 17\n",
-        "filter",
+        "value must be at most 16",
         None,
     ),
     # With ntp_id, set_system_time defaults to false (the client sets the system clock); true is refused.
@@ -380,7 +380,7 @@ CASES: list[tuple[str, str, str | None, str | None]] = [
     (
         "gps-time-same-hub",
         GPS + "  - platform: gps\n    gps_id: gps_module\n",
-        "platform: gps",
+        "gps_pps on one gps hub",
         None,
     ),
     # ntp_info: ESPHome's per-entity `device_id`: the same name on two sub-devices is no clash ...
