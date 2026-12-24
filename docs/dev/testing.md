@@ -192,6 +192,17 @@ address to hit the rate limit. With `chronyd` on the PATH (or in `CHRONYD`) it a
 the server. That is unprivileged and doesn't set the clock. The test runs until both clients have logged their
 steady-state status lines.
 
+The offset checks send raw requests from a script that is a normal process. On a busy machine the script reads its
+clock late, after the server has stamped the reply, and the offset moves by half of that wait. So each check sends up
+to four requests, stops at the first with a round trip under 1 ms, and judges the offset of the request with the
+shortest round trip against half of that round trip plus 10 us, the error bound of RFC 5905 for any split of the
+round trip between the two directions plus the truncation of the server timestamps. Every request must be answered,
+and the shortest round trip must be under 9 ms, so the limit never exceeds 4.51 ms. The relay serves the model of
+its client, which differs from the system clock by up to 1 ms, so its offset limit is a fixed 5 ms. A failure lists
+the offset and round trip of every request. The IPv6 requests come from `::1`, and four of them stay below the
+burst of 8 of the rate limit of the server they ask. A KoD reply fails the check. `--fake-offset 0.02` adds 20 ms to
+the server timestamps the script reads, to see the checks fail.
+
 `families_test.py` builds ntp-server-host.yaml and ntp-host.yaml three ways: IPv4 only, IPv6 only and dual
 stack. For IPv6 only, ESPHome's IPv4 stays on and the build flag `-DNTP_DISABLE_IPV4` turns ours off. The test
 checks which addresses each server answers on, and that each client syncs.
