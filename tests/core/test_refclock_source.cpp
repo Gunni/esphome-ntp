@@ -7,6 +7,8 @@
 #include "mini_test.h"
 #include "test_util.h"
 
+#if NTP_MAX_REFCLOCKS > 0
+
 using namespace esphome::ntp::core;
 
 namespace {
@@ -194,3 +196,5 @@ TEST_CASE("refclock: with a saved frequency nothing is provisional; without one,
     }
   }
 }
+
+#endif  // NTP_MAX_REFCLOCKS > 0

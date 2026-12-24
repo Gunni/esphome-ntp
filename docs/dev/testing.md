@@ -17,6 +17,12 @@ These need CMake and a C++17 compiler (g++ or clang++). They need no network and
                                                 # tests also run IPv4-only and IPv6-only)
     build/default/dual/ntp_sim --seed 12        # the same scenarios with another seed
 
+The core tests run twice on the dual-stack build: with 4 reference clock slots and the loop detection, and as a
+device with the ntp client alone builds the core (no slots, no loop detection: `core_tests_client_only`). Tests
+of the parts that form leaves out are guarded with `#if NTP_MAX_REFCLOCKS > 0` or `#if NTP_HAS_SERVED`. A device
+also sets `NTP_MAX_SOURCES` from its number of servers; this build keeps 4. The mixed forms (slots without the loop
+detection, or the loop detection without slots) are not run.
+
 The build goes to `build/`, which git ignores. The programs are removed before the build, so a run never uses a
 stale one. The exit status is non-zero when a unit test or a simulator target fails, when a program was not
 built, and when `--test-filter` selects no case in any program of a run of the unit tests. The output of a unit
