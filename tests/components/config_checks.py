@@ -540,6 +540,26 @@ CASES: list[tuple[str, str, str | None, str | None]] = [
         "only one `ntp` time platform is supported",
         None,
     ),
+    # gps_pps: an invalid refid, and more reference clocks than one ntp client takes.
+    (
+        "refid-invalid",
+        GPS + "    refid: TOOLONG\n",
+        "refid is 1 to 4 printable ASCII characters",
+        None,
+    ),
+    (
+        "refclocks-too-many",
+        GPS
+        + "    set_system_time: false\n    ntp_id: ntp_time\n"
+        + "".join(
+            f"  - platform: gps_pps\n    id: gps_clock_{i}\n    pps_pin: GPIO{(13, 14, 15, 21)[i - 1]}\n"
+            "    set_system_time: false\n    ntp_id: ntp_time\n"
+            for i in range(1, 5)
+        )
+        + "  - platform: ntp\n    id: ntp_time\n",
+        "at most 4 reference clocks on one ntp client",
+        None,
+    ),
 ]
 
 
