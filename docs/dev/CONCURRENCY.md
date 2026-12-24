@@ -85,6 +85,25 @@ keeps, and everyone else gets a read-only `const SeqLock &`. Each ring has a pro
 and the tcpip thread's callback and the ISR only get the producer end. All of this is attributes and empty base
 classes, so none of it adds code or RAM to the ESP32 build (GCC).
 
+The files that take the lwIP core lock, mask the interrupts or assert the main loop on the device (the lwIP
+transports, `ntp_client.cpp`, `system_clock.cpp`, `ntp_server.cpp` and `gps_pps_time.cpp`) are compiled by GCC
+for the ESP32, where the attributes do nothing. `tests/lint.py` therefore also builds an ESP32-C3 image with
+ESPHome and runs clang over every C++ file of our components, with the flags and include paths of that build
+(`tests/thread_safety_device.py`). The image is built three times. With IPv6 (dual stack), the ntp client has a
+gps_pps reference clock, ntp_server serves the client, and the client has the DHCP scan. Without IPv6 (IPv4
+only), ntp_server serves the gps_pps directly, and the client has the DHCP scan. With `-DNTP_DISABLE_IPV4` (IPv6
+only, as in the compile test `test-ipv6-only`), the client has the reference clock and no DHCP scan, which needs
+IPv4. All three have OTA. Before clang runs, the check fails when the compile commands of a build do not carry
+`-DNTP_DISABLE_IPV4` exactly as its entry says, or when `defines.h` of the build has another IPv6 setting or
+DHCP scan than the entry. So the dual-stack, IPv4-only and IPv6-only branches, the OTA listeners, the DHCP scan
+and the reference clock code are analysed. The host transports compile to nothing in it. The host build contains
+`transport_bsd.cpp` (`tests/platform/`), and nothing analyses `server_transport_bsd.cpp`. In four cases the
+check removes one statement from a copy of a file and expects the violation: the `CoreLock` in `send_locked_`,
+the `IrqLock` in `drain_pulses_`, the `assert_lwip_core()` in `recv_cb_` and the `assert_main_loop()` in
+`on_ota_global_state`. It sees only calls to functions that carry an attribute: a lwIP call under `CoreLock` is
+not checked, and the `LwIPLock` of ESPHome carries no attribute at all. It is taken in `scan_dhcp_`
+(`ntp_client.cpp`) and in `open()` and `close()` of `server_transport_lwip.cpp`, and clang sees nothing there.
+
 ## Where the timestamps are taken
 
 | Stamp | ESP-IDF | Host |

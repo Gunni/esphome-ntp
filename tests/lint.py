@@ -12,7 +12,9 @@ Runs, and fails if any of them fails:
   - script/ci-custom.py, ESPHome's checks, on the components;
   - the unit tests of the verdicts of the test scripts (tests/host/verdict_test.py, tests/run_test.py);
   - clang's thread-safety analysis: the host build (tests/CMakeLists.txt) with clang++, where -Wthread-safety is
-    an error, and tests/thread_safety/must_fail.cpp, whose cases must each fail to build (needs clang++ on PATH);
+    an error, and tests/thread_safety/must_fail.cpp, whose cases must each fail to build (needs clang++ on PATH),
+    and the device files that take the locks, from an ESP32-C3 build with ESPHome (tests/thread_safety_device.py,
+    which needs the ESP-IDF toolchain that ESPHome downloads);
   - the complexity, duplication and dead-code report (tests/complexity.py: lizard and cppcheck), on components/ and
     tests/core/, with its limits per directory (complexity.py's LIMITS; --report-only turns them off);
   - the licence self-check (tests/licence_check.py): fails when the hits in our files differ from the accepted ones.
@@ -37,6 +39,7 @@ import tempfile
 
 import complexity
 import licence_check
+import thread_safety_device
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -217,6 +220,14 @@ def main() -> int:
         )
     )
     results.append(thread_safety())
+    results.append(
+        run(
+            "thread-safety device (unit)",
+            [sys.executable, "tests/thread_safety_device_test.py"],
+            ROOT,
+        )
+    )
+    results.append(thread_safety_device.report())
     results.append(complexity.report(args))
     results.append(licence_check.report())
 

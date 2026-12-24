@@ -101,6 +101,17 @@ This runs ESPHome's checks at ESPHome's pinned versions: `clang-format`, `ruff c
 components are checked in a scratch copy of the ESPHome tree, under `esphome/components/`, where a pull request
 would put them. clang-tidy is not run, because it needs ESPHome's PlatformIO build of each file.
 
+It also runs the thread-safety analysis of clang in two parts. The host build and `tests/thread_safety/must_fail.cpp`
+cover the core and the tests. `tests/thread_safety_device.py` compiles `tests/thread_safety/device.yaml` for the
+ESP32-C3 with ESPHome, which downloads the ESP-IDF toolchain on the first run, and builds it three times: with
+IPv6 (dual stack), without IPv6 (IPv4 only) and IPv6 only, and fails when a build does not have the flags and
+settings of its variant. It then runs clang with `-Wthread-safety -Werror` on
+every C++ file of our components that the build compiled, with the flags and include paths of that build, so the
+lwIP transports, the ntp_server loop and the PPS drain are checked in each. The DHCP scan is compiled in the first
+two, but clang reports nothing there, because the `LwIPLock` of ESPHome carries no attribute. In four cases the
+dual-stack build also has one statement that takes a lock or asserts that it is held removed from a copy of a file,
+and clang must report the violation that this leaves.
+
 Then it writes a maintainability report on `components/` and `tests/core/`. You can also run it alone with
 `tests/complexity.py`. It lists the most complex functions and the duplicate blocks (lizard), and the functions
 that nothing calls (cppcheck's `unusedFunction`). It fails when a tool fails or a number is over its limit. The
