@@ -40,6 +40,8 @@ UNIT_PROGRAMS = (
     "ntp_server_tests",
     "ntp_info_tests",
     "transport_tests",
+    "flash_ops_tests",
+    "bsd_transport_tests",
 )
 SIM_PROGRAMS = ("ntp_sim", "ntp_sim_client_only")
 
