@@ -21,5 +21,6 @@ int main(int argc, char **argv) {
     std::printf("%s %s\n", ok ? "ok  " : "FAIL", c.name);
   }
   std::printf("\n%d test cases, %d failed, %d failed checks\n", run, failed_cases, mini_test::failures());
-  return failed_cases == 0 && run > 0 ? 0 : 1;
+  // With a filter a program may select nothing: run.py fails when no program selects a case.
+  return failed_cases == 0 && (run > 0 || filter != nullptr) ? 0 : 1;
 }

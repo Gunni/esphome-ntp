@@ -10,6 +10,7 @@ Runs, and fails if any of them fails:
     Python under tests/;
   - pylint (ESPHome's pin and settings) on the components;
   - script/ci-custom.py, ESPHome's checks, on the components;
+  - the unit tests of the verdicts of the test scripts (tests/host/verdict_test.py, tests/run_test.py);
   - clang's thread-safety analysis: the host build (tests/CMakeLists.txt) with clang++, where -Wthread-safety is
     an error, and tests/thread_safety/must_fail.cpp, whose cases must each fail to build (needs clang++ on PATH);
   - the complexity, duplication and dead-code report (tests/complexity.py: lizard and cppcheck), on components/ and
@@ -205,6 +206,13 @@ def main() -> int:
         run(
             "host test verdict (unit)",
             [sys.executable, "tests/host/verdict_test.py"],
+            ROOT,
+        )
+    )
+    results.append(
+        run(
+            "run.py verdict (unit)",
+            [sys.executable, "tests/run_test.py"],
             ROOT,
         )
     )
