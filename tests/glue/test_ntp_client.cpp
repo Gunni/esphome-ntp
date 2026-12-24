@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "esphome/components/logger/logger.h"
+#include "esphome/components/ntp/build_time.h"
 #include "esphome/components/ntp/ntp_client.h"
 #include "esphome/components/ntp/ntp_packet.h"
 #include "esphome/components/ntp/transport.h"
@@ -165,7 +166,7 @@ class FakeTransport final : public Transport {
     return r;
   }
   static int64_t true_utc_us(int64_t raw) { return TRUE0_US + raw; }
-  // A day after the build: the client's first guess is the build time, so its first sync steps by ~1 day.
+  // A day after the build. The first guess of the client is the pinned build time, so its first sync is a step.
   static inline int64_t TRUE0_US = 0;
 
  private:
@@ -877,6 +878,20 @@ TEST_CASE("glue: on_step and the state callback fire after the update, with the 
   b.run(5);
   CHECK(steps == 1);
   CHECK(b.client.is_synchronized());
+}
+
+TEST_CASE("glue: with the build time pinned, a time before the day of the build is accepted") {
+  // The build defines NTP_SIM_BUILD_TIME_UNIX_S (ntp-glue-test.yaml), as the simulator builds do.
+  constexpr int64_t pinned = NTP_SIM_BUILD_TIME_UNIX_S;
+  CHECK(esphome::ntp::firmware_build_time_unix_s() == pinned);
+  CHECK(int64_t(esphome::App.get_build_time()) > pinned + 86400);
+  Bench b;
+  FakeTransport::TRUE0_US = (pinned + 86400) * 1000000;
+  b.t().servers.push_back({v4(192, 0, 2, 1)});
+  b.t().answer = FakeTransport::Answer::ADDRESS;
+  b.t().answer_addr = v4(192, 0, 2, 1);
+  CHECK(b.run_until(60, [&] { return b.client.is_synchronized(); }));
+  CHECK(std::fabs(b.error_us()) < 5000.0);
 }
 
 TEST_CASE("glue: on_time_sync fires once when the client becomes synchronised and once per step, never on a slew") {

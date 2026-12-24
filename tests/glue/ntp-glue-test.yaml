@@ -9,6 +9,10 @@ esphome:
     - test_ntp_client.cpp
   build_flags:
     - -DNTP_TEST_TRANSPORT
+    # The build time the simulator builds pin (SIM_BUILD_TIME in tests/clknetsim/run.py; tests/glue/run.py checks
+    # that they agree). It is earlier than the day of this build, so a test can tell the client a time before the
+    # day it was built.
+    - -DNTP_SIM_BUILD_TIME_UNIX_S=1767225600
     # Two reference clock slots, as gps_pps's codegen gives a node with two GPS modules (this config has no
     # gps_pps; the tests hand in fake clocks).
     - -DNTP_MAX_REFCLOCKS=2

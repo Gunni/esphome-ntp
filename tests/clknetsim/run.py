@@ -67,9 +67,12 @@ WORK = PROJECT / "build" / "clknetsim"
 CLKNETSIM_URL = "https://github.com/mlichvar/clknetsim.git"
 CLKNETSIM_COMMIT = "f2ea05bd2e2bc1e02336527788a2539f02eedd32"  # 2026-11-10
 
-# The simulated time starts here (2030-01-01 UTC): after any firmware build date, which the client refuses
-# to go behind (RFC 8633).
+# The simulated time starts here (2030-01-01 UTC).
 START_DATE = 1893456000
+# The build time the simulator builds report (2026-01-01 UTC). The client refuses a time before its build time
+# (RFC 8633), so it is before START_DATE. It is the same on every day, so that a build does not move the numbers
+# of a run.
+SIM_BUILD_TIME = 1767225600
 SEED = 101  # CLKNETSIM_RANDOM_SEED: the same network noise on every run
 # Kind setclock: our node's clock starts a day after 1970-01-01, as a device without an RTC boots.
 SETCLOCK_OFFSET = -float(START_DATE - 86400)
@@ -344,6 +347,8 @@ HEADER = """\
 # Written by tests/clknetsim/run.py; not a device.
 esphome:
   name: {name}
+  build_flags:
+    - -DNTP_SIM_BUILD_TIME_UNIX_S={build_time}
 host:
 network:
   enable_ipv6: false   # clknetsim's network is IPv4 (or IPv6 only, with CLKNETSIM_IP_FAMILY=6)
@@ -393,7 +398,12 @@ def write_config(name: str, body: str) -> Path:
     cfg = WORK / "cfg"
     cfg.mkdir(parents=True, exist_ok=True)
     path = cfg / f"{name}.yaml"
-    text = HEADER.format(name=name, components=PROJECT / "components") + body
+    text = (
+        HEADER.format(
+            name=name, components=PROJECT / "components", build_time=SIM_BUILD_TIME
+        )
+        + body
+    )
     if not path.is_file() or path.read_text() != text:
         path.write_text(text)
     return path

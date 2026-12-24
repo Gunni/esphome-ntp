@@ -217,6 +217,14 @@ run folder and socket folder, and every simulation uses the same seed (`SEED` in
 depend on N. Each scenario still has the 10 minute limit of `run.py`, which is wall time, so a width above the
 number of cores can push a long scenario over it. The report is printed in scenario order.
 
+The client takes the firmware build time as its era pivot, its first guess of the time and the earliest time
+it accepts. The simulator builds pin it with the build flag `-DNTP_SIM_BUILD_TIME_UNIX_S` (`SIM_BUILD_TIME` in
+`run.py`, 2026-01-01 UTC, before the simulated start of 2030-01-01). A simulator build made on any day gives
+the same numbers, and a build made after the simulated start does not refuse the simulated time. The simulator
+runner and `tests/glue/ntp-glue-test.yaml` define the macro, `components/ntp/build_time.h` reads it, and no
+firmware config defines it. `tests/glue/run.py` fails when the value in the glue config differs from
+`SIM_BUILD_TIME`.
+
 The scenarios, their networks and their pass limits are chrony 4.8's, with `test.common`'s defaults unless the
 test changes them. After `max_sync_time` the test checks the clock's maximum and RMS time and frequency error,
 the time until it was in sync, sane packet intervals, and that a source is selected. Two of chrony's checks are

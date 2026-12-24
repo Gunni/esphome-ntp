@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -23,6 +24,23 @@ from hostlib import find_esphome  # noqa: E402
 
 YAML = HERE / "ntp-glue-test.yaml"
 NAME = "ntp-glue-test"
+SIM_RUN = HERE.parent / "clknetsim" / "run.py"
+
+
+def check_build_time_pin() -> str | None:
+    """The glue config pins the build time to SIM_BUILD_TIME of tests/clknetsim/run.py: an error text if it differs."""
+    sim = re.search(r"^SIM_BUILD_TIME = (\d+)$", SIM_RUN.read_text(), re.MULTILINE)
+    glue = re.search(r"-DNTP_SIM_BUILD_TIME_UNIX_S=(\d+)", YAML.read_text())
+    if not sim or not glue:
+        return (
+            "build time pin not found in tests/clknetsim/run.py or ntp-glue-test.yaml"
+        )
+    if sim.group(1) != glue.group(1):
+        return (
+            f"NTP_SIM_BUILD_TIME_UNIX_S is {glue.group(1)} in ntp-glue-test.yaml"
+            f" but SIM_BUILD_TIME is {sim.group(1)} in tests/clknetsim/run.py"
+        )
+    return None
 
 
 def main() -> int:
@@ -31,6 +49,11 @@ def main() -> int:
     )
     ap.add_argument("--no-build", action="store_true", help="run the last build")
     args = ap.parse_args()
+
+    err = check_build_time_pin()
+    if err:
+        print(f"FAILED: {err}")
+        return 1
 
     if not args.no_build:
         esphome = find_esphome()

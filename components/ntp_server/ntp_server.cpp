@@ -4,6 +4,7 @@
 
 #include <cinttypes>
 
+#include "esphome/components/ntp/build_time.h"
 #include "esphome/components/ntp/system_clock.h"
 #include "esphome/components/ntp/transport.h"
 #include "esphome/core/application.h"
@@ -47,7 +48,7 @@ void NTPServer::setup() {
   if (this->local_stratum_ > 0)
     c3 = &this->system_clock_;
   // The clock counts as set once it reads at or after the build time, as the ntp client and gps_pps judge a time.
-  this->clock_set_.set_min_utc_us(int64_t(App.get_build_time()) * 1000000);
+  this->clock_set_.set_min_utc_us(ntp::firmware_build_time_unix_s() * 1000000);
   this->check_clock_set_();
   this->responder_.init(this->cfg_, &this->random_, c1, c2, c3);
   this->responder_.publish(this->pick_source_(ntp::raw_now_us()));
