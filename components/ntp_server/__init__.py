@@ -4,6 +4,7 @@ import esphome.codegen as cg
 from esphome.components.ntp import (
     CONF_GPS_PPS_ID,
     CONF_NTP_ID,
+    MIN_ESPHOME,
     network_families,
     only_on_supported,
     ota_pause,
@@ -43,6 +44,7 @@ def _one_source(config: ConfigType) -> ConfigType:
 
 
 CONFIG_SCHEMA = cv.All(
+    cv.require_esphome_version(*MIN_ESPHOME),
     cv.Schema(
         {
             cv.GenerateID(): cv.declare_id(NTPServer),

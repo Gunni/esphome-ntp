@@ -12,6 +12,7 @@ Needs ESPHome (found like build.py finds it). The configs go to build/component-
 from __future__ import annotations
 
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
@@ -61,6 +62,40 @@ DEVICES = (
     "        - {id: ntp_ha, name: NTP server ha.local, relation: child}\n\n"
     "time:\n  - platform: ntp\n    servers: [ha.local, 192.0.2.1]\n\n"
 )
+
+# Cases named "old-esphome-..." run with ESPHome reporting this version, below the minimum the components need.
+# The runner starts the interpreter that runs the esphome command (its script header names it, else this one) and
+# sets the version before esphome reads it, so each case shows that the schema of one platform refuses an old release.
+OLD_ESPHOME = "2026.11.3"
+OLD_ESPHOME_RUNNER = (
+    "import sys\n"
+    "import esphome.const\n"
+    "esphome.const.__version__ = sys.argv.pop(1)\n"
+    "from esphome.__main__ import main\n"
+    "sys.exit(main())\n"
+)
+OLD_ESPHOME_ERROR = "This component requires at least ESPHome version 2026.12.0"
+
+
+def esphome_python() -> str:
+    """The Python interpreter that runs the esphome command: the one its script header names, else this one.
+
+    Header forms: "#!/path/python3" gives that path; "#!/usr/bin/env python3" gives the token after env; a header
+    naming another program, such as "#!/bin/sh" in a pip wrapper for a long venv path, gives this interpreter.
+    """
+    script = shutil.which(esphome_cmd())
+    if script:
+        with Path(script).open("rb") as f:
+            head = f.readline().decode("utf-8", "replace").strip()
+        tokens = head[2:].split() if head.startswith("#!") else []
+        if tokens and Path(tokens[0]).name == "env" and len(tokens) > 1:
+            tokens = tokens[1:]
+        if tokens and Path(tokens[0]).name.startswith("python"):
+            found = shutil.which(tokens[0])
+            if found:
+                return found
+    return sys.executable
+
 
 # (name, the config: the body of a `time: - platform: ntp` entry, or a whole config after the header when it
 # doesn't start with an indent; the error expected (None: accepted); a text the accepted config must show,
@@ -402,6 +437,31 @@ CASES: list[tuple[str, str, str | None, str | None]] = [
         "Duplicate sensor entity with name 'Offset' found on device 'ntp_servers'",
         None,
     ),
+    # With an ESPHome older than the README names, each component refuses the config by itself.
+    (
+        "old-esphome-ntp",
+        "    servers: [192.0.2.1]\n",
+        OLD_ESPHOME_ERROR,
+        None,
+    ),
+    (
+        "old-esphome-ntp-server",
+        "ntp_server:\n  local_stratum: 10\n",
+        OLD_ESPHOME_ERROR,
+        None,
+    ),
+    (
+        "old-esphome-gps-pps",
+        GPS + "    set_system_time: false\n",
+        OLD_ESPHOME_ERROR,
+        None,
+    ),
+    (
+        "old-esphome-ntp-info",
+        "sensor:\n  - platform: ntp_info\n    offset: {name: Offset}\n",
+        OLD_ESPHOME_ERROR,
+        None,
+    ),
     # ntp_info's `server:` names one of the client's servers: its `servers:` ...
     (
         "info-server-past",
@@ -712,8 +772,11 @@ def main() -> int:
             + (NTP + body if body.startswith(" ") else body),
             encoding="utf-8",
         )
+        cmd = [esphome_cmd(), "config", str(path)]
+        if name.startswith("old-esphome-"):
+            cmd = [esphome_python(), "-c", OLD_ESPHOME_RUNNER, OLD_ESPHOME, *cmd[1:]]
         r = subprocess.run(
-            [esphome_cmd(), "config", str(path)],
+            cmd,
             capture_output=True,
             text=True,
             check=False,

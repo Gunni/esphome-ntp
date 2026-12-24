@@ -10,6 +10,7 @@ from esphome.components.ntp import (
     CONF_PREFER,
     CONF_REFID,
     CONF_SET_SYSTEM_TIME,
+    MIN_ESPHOME,
     NTPClient,
     only_on_supported,
     validate_refid,
@@ -108,6 +109,7 @@ NmeaOrder = gps_pps_ns.namespace("core").enum("NmeaOrder", is_class=True)
 NMEA_ORDERS = NmeaOrder.options("after_pulse", "before_pulse", prefix="NMEA_ORDER_")
 
 CONFIG_SCHEMA = cv.All(
+    cv.require_esphome_version(*MIN_ESPHOME),
     time_.TIME_SCHEMA.extend(
         {
             cv.GenerateID(): cv.declare_id(GpsPpsTime),
