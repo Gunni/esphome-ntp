@@ -64,7 +64,8 @@ DEVICES = (
 
 # (name, the config: the body of a `time: - platform: ntp` entry, or a whole config after the header when it
 # doesn't start with an indent; the error expected (None: accepted); a text the accepted config must show,
-# e.g. a warning (None: anything)). A config with `gps` builds for ESP32, else for the host.
+# e.g. a warning (None: anything)). A config with `gps` or `dhcp` builds for ESP32, else for the host. A case named
+# "host-..." always builds for the host, one named "arduino-..." for ESP32 with Arduino.
 CASES: list[tuple[str, str, str | None, str | None]] = [
     # The README forms of ntp.pause and ntp.resume with one client: no ID, an empty value, an empty map.
     (
@@ -465,6 +466,80 @@ CASES: list[tuple[str, str, str | None, str | None]] = [
         "no address family left",
         None,
     ),
+    # ntp: poll limits and ranges, negative ppm, an IPv6 zone, dhcp on the host, too many sources, an address
+    # family that is off, two ntp platforms.
+    (
+        "ppm-negative",
+        "    max_frequency: -5ppm\n    servers: [192.0.2.1]\n",
+        "must not be negative",
+        None,
+    ),
+    (
+        "server-ipv6-zone",
+        "    servers: [fe80::1%eth0]\n",
+        "no zone (%...) on IPv6 server addresses",
+        None,
+    ),
+    (
+        "poll-under-minimum",
+        "    min_poll: 3\n    servers: [192.0.2.1]\n",
+        "is under NTP",
+        None,
+    ),
+    (
+        "poll-max-over-limit",
+        "    max_poll: 13\n    servers: [192.0.2.1]\n",
+        "must be at most 12 (2^12 s)",
+        None,
+    ),
+    (
+        "poll-range-platform",
+        "    min_poll: 8\n    max_poll: 7\n    servers: [192.0.2.1]\n",
+        "max_poll must be >= min_poll",
+        None,
+    ),
+    (
+        "host-dhcp",
+        "    dhcp: true\n",
+        "dhcp is only supported on ESP32",
+        None,
+    ),
+    (
+        "sources-over",
+        ETHERNET
+        + NTP
+        + "    dhcp: true\n    dhcp_max_servers: 2\n    servers: ["
+        + ", ".join(f"192.0.2.{i}" for i in range(1, 9))
+        + "]\n",
+        "at most 8 sources (servers + dhcp_max_servers)",
+        None,
+    ),
+    (
+        "ipv4-literal-off",
+        "packages:\n  v6:\n    network:\n      enable_ipv6: true\n    esphome:\n"
+        "      build_flags: [-DNTP_DISABLE_IPV4]\n\n"
+        + NTP
+        + "    servers: [192.0.2.1]\n",
+        "is an IPv4 address, but IPv4 is off",
+        None,
+    ),
+    (
+        "dhcp-no-ipv4",
+        ETHERNET
+        + "packages:\n  v6:\n    network:\n      enable_ipv6: true\n    esphome:\n"
+        "      build_flags: [-DNTP_DISABLE_IPV4]\n\n" + NTP + "    dhcp: true\n",
+        "dhcp: true needs IPv4",
+        None,
+    ),
+    (
+        "two-clients",
+        (
+            "time:\n  - platform: ntp\n    id: ntp_a\n    servers: [192.0.2.1]\n"
+            "  - platform: ntp\n    id: ntp_b\n    servers: [192.0.2.2]\n"
+        ),
+        "only one `ntp` time platform is supported",
+        None,
+    ),
 ]
 
 
@@ -588,7 +663,7 @@ def main() -> int:
     failed = []
     for name, body, error, shown in CASES:
         path: Path = out / f"{name}.yaml"
-        esp32 = "gps" in body or "dhcp" in body
+        esp32 = ("gps" in body or "dhcp" in body) and not name.startswith("host-")
         if name.startswith("arduino-"):
             base = ARDUINO_BASE
         else:
