@@ -10,11 +10,14 @@ on PATH) `chronyd -Q`.
 Everything is on loopback (127.0.0.1 and ::1), unprivileged, ports 11124 (server) and 11125 (relay). ESPHome comes from $ESPHOME, the repo's .venv, or PATH.
 
 Checks:
-  - a raw client-mode request: mode 4, stratum 3, refid LOCL, origin echoed, |offset to this PC| < 5 ms;
+  - a raw client-mode request: mode 4, stratum 3, refid LOCL, origin echoed, |offset to this PC| below half the
+    round trip of the best of up to 4 requests plus 10 us (every request answered, a round trip under 9 ms;
+    on a busy machine this script reads its clock late, after the server has stamped the reply, see offset_limit);
   - no reply to mode 6 (control), mode 1 (symmetric), 47 or 68 bytes;
   - 20 requests at once from 127.0.0.2: 8 replies, 1 KoD RATE (stratum 0), the rest dropped;
   - a request sent to 127.0.0.5 is answered from 127.0.0.5 (the request's destination, not the kernel's pick);
-  - the same request over IPv6 ([::1]): the same reply;
+  - the same request over IPv6 ([::1]): the same reply and offset check;
+  - the same check on the replies of the IPv6 relay, which serves the model of its client: |offset| < 5 ms;
   - the ntp client SYNCED within 30 s with stratum 4 (ours + 1), |model - system| p95 < 1 ms after 30 s;
   - the IPv6 relay's client: the same, over ::1; the relay's replies (over IPv6): stratum 4 (its
     client's), and the refid of an IPv6 upstream: the first 4 bytes of MD5(::1) (RFC 5905);
@@ -72,6 +75,18 @@ NTP_UNIX = 2208988800
 CLOCK_BIAS = {"s": 0.0}
 # The offsets (us) the checks failed on: the host's clock moving by half of the worst one could explain it.
 ERRORS_US: list[float] = []
+SAMPLES = 4  # requests per offset check, at most
+QUIET_DELAY = 0.001  # s: a shorter round trip needs no further request
+MAX_DELAY = 0.009  # s: a longer round trip says nothing about the offset (half of it would exceed 4.5 ms)
+# s: the offset limit besides half the round trip. The server builds T2 from five values truncated to 1 us (up
+# to 3 us early), and on a warm machine the gap between the send and the kernel receive stamp is under 2 us, so
+# a correct server can show T2 a few microseconds before the send. BASE covers that.
+BASE = 10e-6
+# s: the offset limit of the relay, which serves the model of its client, not the system clock: the model may
+# differ from the system clock by up to 1 ms (p95, checked below) and more at a single reply, so half the
+# round trip is no bound for it.
+RELAY_LIMIT = 0.005
+Sample = tuple[bytes, float, float]  # reply, offset (s), round trip (s)
 
 
 def build(esphome: str, yaml: Path, subst: list[str]) -> bool:
@@ -125,27 +140,103 @@ def pct(values: list[float], p: float) -> float:
     return v[min(len(v) - 1, int(round((len(v) - 1) * p)))] if v else float("nan")
 
 
-def v6_request(port: int, failures: list[str], what: str):
-    """One client request to [::1]:port; returns (stratum, refid bytes, offset s) or None."""
-    s = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)
-    s.bind(("::1", 0))
-    r = ask(s, port, request(), 1.0, host="::1")
-    s.close()
-    if r is None:
-        failures.append(f"{what}: no reply over IPv6")
-        return None
-    data, t1, t4 = r
-    org, rec, xmt = struct.unpack("!QQQ", data[24:48])
+def offset_delay(data: bytes, t1: float, t4: float) -> tuple[float, float]:
+    """(offset, round-trip delay) in seconds of one reply, as RFC 5905 defines them (t1 and t4 are the
+    timestamps of this script around the send and the receive)."""
+    _, rec, xmt = struct.unpack("!QQQ", data[24:48])
     offset = ((to_unix(rec) - t1) + (to_unix(xmt) - t4)) / 2
+    return offset, (t4 - t1) - (to_unix(xmt) - to_unix(rec))
+
+
+def offset_limit(delay: float) -> float:
+    """The offset a correct server may show: half the round trip, the error bound of RFC 5905 for any split of
+    the round trip between the two directions, plus BASE. On a busy machine this script reads its clock late,
+    after the server has stamped the reply, and the offset moves by half of that wait. With a round trip of at
+    most MAX_DELAY the limit stays under 4.5 ms + BASE."""
+    return delay / 2 + BASE
+
+
+def take_samples(
+    port: int,
+    host: str,
+    family: int,
+    src: str,
+    first: tuple[bytes, float, float] | None = None,
+) -> tuple[list[Sample], int]:
+    """Requests from src until one has a round trip under QUIET_DELAY, at most SAMPLES (the first one given or
+    sent here). Returns the replies as (data, offset, delay) and the number of requests left unanswered (the
+    sampling stops at the first)."""
+    samples: list[Sample] = []
+    while len(samples) < SAMPLES:
+        if first is not None:
+            r, first = first, None
+        else:
+            s = socket.socket(family, socket.SOCK_DGRAM)
+            s.bind((src, 0))
+            r = ask(s, port, request(), 1.0, host=host)
+            s.close()
+        if r is None:
+            return samples, 1
+        samples.append((r[0], *offset_delay(*r)))
+        if samples[-1][2] < QUIET_DELAY:
+            break
+    return samples, 0
+
+
+def judge_offset(
+    what: str,
+    samples: list[Sample],
+    lost: int,
+    failures: list[str],
+    fixed_limit: float | None = None,
+) -> Sample | None:
+    """The sample with the shortest round trip, after the checks: every request was answered, no reply is a
+    rate-limit KoD, the round trip is at most MAX_DELAY and the offset is within offset_limit (or within
+    fixed_limit when given). A failure lists every sample as offset / round trip."""
+    listing = ", ".join(f"{o * 1e3:+.2f} ms / {d * 1e3:.2f} ms" for _, o, d in samples)
+    listing = listing or "none"
+    if lost:
+        failures.append(
+            f"{what}: request {len(samples) + 1} got no reply (offset / round trip so far: {listing})"
+        )
+    if not samples:
+        return None
+    best = min(samples, key=lambda x: x[2])
+    _, offset, delay = best
+    limit = offset_limit(delay) if fixed_limit is None else fixed_limit
+    if any(x[0][1] == 0 and x[0][12:16] == b"RATE" for x in samples):
+        failures.append(f"{what}: a KoD reply (rate limit) among the replies")
+    if delay > MAX_DELAY:
+        failures.append(
+            f"{what}: no round trip under {MAX_DELAY * 1e3:.0f} ms (offset / round trip: {listing})"
+        )
+    elif abs(offset) > limit:
+        failures.append(
+            f"{what}: offset {offset * 1e3:+.2f} ms with round trip {delay * 1e3:.2f} ms is above "
+            f"{limit * 1e3:.2f} ms (offset / round trip: {listing})"
+        )
+        ERRORS_US.append(abs(offset) * 1e6)
+    return best
+
+
+def v6_request(
+    port: int, failures: list[str], what: str, fixed_limit: float | None = None
+):
+    """Client requests to [::1]:port; returns (stratum, refid bytes, offset s) or None. At most SAMPLES requests
+    leave the rate limit of that server (burst of 8 per address) unexhausted, and judge_offset fails on a KoD
+    reply. fixed_limit replaces the offset limit of judge_offset."""
+    samples, lost = take_samples(port, "::1", socket.AF_INET6, "::1")
+    best = judge_offset(f"{what} IPv6", samples, lost, failures, fixed_limit)
+    if best is None:
+        return None
+    data, offset, delay = best
+    org = struct.unpack("!Q", data[24:32])[0]
     print(
         f"  {what} over IPv6: mode {data[0] & 7} stratum {data[1]} refid {data[12:16].hex()} li {data[0] >> 6} "
-        f"offset {offset * 1e6:+.0f} us"
+        f"offset {offset * 1e6:+.0f} us, round trip {delay * 1e6:.0f} us, {len(samples)} request(s)"
     )
     if data[0] & 7 != 4 or org != 0x0123456789ABCDEF:
         failures.append(f"{what}: bad IPv6 reply (mode {data[0] & 7}, origin {org:#x})")
-    if abs(offset) > 0.005:
-        failures.append(f"{what}: IPv6 offset {offset * 1e3:.2f} ms")
-        ERRORS_US.append(abs(offset) * 1e6)
     return data[1], data[12:16], offset
 
 
@@ -156,14 +247,21 @@ def raw_checks(port: int, failures: list[str]) -> None:
     if r is None:
         failures.append("no reply to a client request")
         return
-    data, t1, t4 = r
+    # more requests from another address (another rate-limit bucket) when this one was disturbed
+    samples, lost = take_samples(
+        port, "127.0.0.1", socket.AF_INET, "127.0.0.6", (r[0], r[1], r[2])
+    )
+    best = judge_offset("raw", samples, lost, failures)
+    if best is None:
+        return
+    data, offset, delay = best
     li_vn_mode, stratum = data[0], data[1]
     refid = data[12:16]
     org, rec, xmt = struct.unpack("!QQQ", data[24:48])
-    offset = ((to_unix(rec) - t1) + (to_unix(xmt) - t4)) / 2
     print(
         f"  raw request: mode {li_vn_mode & 7} stratum {stratum} refid {refid!r} li {li_vn_mode >> 6} "
-        f"offset {offset * 1e6:+.0f} us, t3-t2 {(to_unix(xmt) - to_unix(rec)) * 1e6:.0f} us"
+        f"offset {offset * 1e6:+.0f} us, round trip {delay * 1e6:.0f} us, "
+        f"t3-t2 {(to_unix(xmt) - to_unix(rec)) * 1e6:.0f} us"
     )
     if li_vn_mode & 7 != 4 or stratum != 3 or refid != b"LOCL" or li_vn_mode >> 6 != 0:
         failures.append(
@@ -171,9 +269,6 @@ def raw_checks(port: int, failures: list[str]) -> None:
         )
     if org != 0x0123456789ABCDEF:
         failures.append("origin not echoed")
-    if abs(offset) > 0.005:
-        failures.append(f"raw offset {offset * 1e3:.2f} ms")
-        ERRORS_US.append(abs(offset) * 1e6)
     for what, pkt in (
         ("mode 6", request(mode=6)),
         ("mode 1", request(mode=1)),
@@ -450,7 +545,7 @@ def main() -> int:
                 enough,
                 lines * 5 + 30,
             )
-            relay_reply = v6_request(args.relay_port, failures, "relay")
+            relay_reply = v6_request(args.relay_port, failures, "relay", RELAY_LIMIT)
             end_time = time.time()
         finally:
             trace.stop()
