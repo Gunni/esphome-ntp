@@ -15,8 +15,8 @@
 //   not pinned: reference clock W_floor, 6 (SPEC 4 and 10): only a wandered window of a reference clock shows it
 //   not pinned: Estimator W_floor clamp to 1..W_cap (SPEC 10): the value is read only as the bound of the trimming,
 //     beside the fixed bound of 3 samples, so no value outside the range acts differently from the clamped one
-//   not pinned: the adjustment of the poll level by a new sample (SPEC 1.1, step P / (4 N_t), 4 jitters, bias gain
-//     1/4 and limit 1.5): a run of replies with a controlled prediction miss would be needed
+//   pinned by behaviour in test_poll_level.cpp: the adjustment of the poll level by a new sample (SPEC 1.1, step
+//     P / (4 N_t), 4 jitters, bias gain 1/4 and limit 1.5)
 //   not pinned: M at least 1 (SPEC 10): a majority always has a survivor, so a value of 0 acts as 1
 //   not pinned: R_slew at most 0.1, S_lim, X and X_ign limits, and the YAML defaults and ranges of the poll levels,
 //     W_floor, W_cap and N_t (SPEC 10): the configuration schema in time.py applies them, not this code
