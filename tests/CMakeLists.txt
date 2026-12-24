@@ -102,6 +102,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/gps_pps/gps_pps.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/ntp_server/ntp_server.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/ntp_info/ntp_info.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/transport/transport.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/platform/platform.cmake)
 
 # Stack frames. On the device the core and the components' plain C++ run on ESPHome's loop task, 8 KB of stack in
 # all: every function's frame stays under NTP_MAX_FRAME bytes (the warnings are errors). Built at -O0 as well, where

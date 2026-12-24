@@ -33,6 +33,12 @@ Outside the sanitizers, the build also checks that every stack frame of the plai
 more at `-O0` (see `tests/CMakeLists.txt`). On a device this code runs on ESPHome's loop task, which has 8 KB of
 stack, and a frame can be far larger on the ESP32 than on the host (see `components/ntp/reset.h`).
 
+The same run builds two platform files for the host (`tests/platform/`). The flash hook runs against a fake of the
+flash driver table, including reads that overlap writes from three tasks. The BSD transport runs over loopback
+sockets: a request from a random source port, a reply with its slot, sender and receive stamp. The two lwIP transports
+are only compiled by the compile jobs and nothing runs them on the host: a real lwIP test needs a pinned lwIP archive
+and its Unix port.
+
 ### What the three runs prove about memory orders
 
 The seqlock (`seqlock.h`) and the PPS ring (`pps_ring.h`) each have a stress test. The seqlock test is `seqlock:
