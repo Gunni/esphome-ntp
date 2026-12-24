@@ -5,6 +5,7 @@
 #include <cinttypes>
 #include <cmath>
 
+#include "build_time.h"
 #include "table_format.h"
 #include "esphome/core/application.h"
 #include "esphome/core/log.h"
@@ -165,7 +166,7 @@ void NTPClient::setup() {
   const int64_t raw = raw_now_us();
 
   this->load_drift_();
-  this->cfg_.build_time_unix_s = int64_t(App.get_build_time());
+  this->cfg_.build_time_unix_s = firmware_build_time_unix_s();
 
   this->core_ = std::make_unique<core::ClientCore>(this->cfg_, *this, raw);
   this->core_->set_listener(this);

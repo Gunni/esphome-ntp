@@ -34,6 +34,7 @@ code is split behind them is free, and new files may be added under `components/
 
 | file | what it is |
 | --- | --- |
+| `components/ntp/build_time.h` | `firmware_build_time_unix_s()`: the build time of ntp and ntp_server; the simulator builds pin it |
 | `components/ntp/clock.h` | `RawClock`, `PreciseClock`, `ModelClock` |
 | `components/ntp/clock_model.h` | `ModelSnapshot` (the published model) and `ClockModel` (its writer operations) |
 | `components/ntp/seqlock.h` | `SeqLock<T>` (the read side) and `SeqLockWriter<T>` (its one writer): lock-free publication |
