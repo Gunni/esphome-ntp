@@ -21,6 +21,8 @@ Run these from the repo root:
 
 The first runs the unit tests and the simulator. It needs CMake and a C++17 compiler, but not ESPHome. The
 second checks the compile tests' configs with ESPHome. Leave out `--config-only` to compile them as well.
+The third compiles an ESP32-C3 image for its thread-safety check, so it needs the ESP-IDF toolchain that ESPHome
+downloads on the first run, and `clang++` on the PATH.
 
 A change to the protocol or the clock needs a unit test that fails without it.
 

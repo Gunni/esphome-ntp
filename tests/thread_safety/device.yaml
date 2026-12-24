@@ -1,0 +1,66 @@
+# What tests/thread_safety_device.py compiles for the ESP32-C3: every component that takes a lock. The script
+# replaces the words between @, and builds it three times: dual stack with the ntp client serving a gps_pps reference
+# clock, IPv4 only with ntp_server serving the gps_pps directly (ntp_server takes only one of the two), and IPv6 only
+# through -DNTP_DISABLE_IPV4, without the DHCP scan, which needs IPv4.
+esphome:
+  name: "@NAME@"
+  build_flags: [@FLAGS@]
+
+esp32:
+  board: lolin_c3_mini
+  framework:
+    type: esp-idf
+
+logger:
+
+external_components:
+  - source:
+      type: local
+      path: "@COMPONENTS@"
+
+ethernet: # not wifi: the DHCP scan of the ntp client needs it
+  type: W5500
+  clk_pin: GPIO7
+  mosi_pin: GPIO8
+  miso_pin: GPIO9
+  cs_pin: GPIO10
+  interrupt_pin: GPIO3
+  reset_pin: GPIO2
+
+network:
+  enable_ipv6: "@IPV6@" # the dual-stack or IPv4-only branches of the lwIP transports
+
+ota:
+  - platform: esphome # the OTA state listeners of ntp and ntp_server
+
+uart:
+  - id: uart_bus
+    tx_pin: GPIO4
+    rx_pin: GPIO5
+    baud_rate: 9600
+
+gps:
+  id: gps_module
+
+time:
+  - platform: gps_pps
+    id: gps_clock
+    gps_id: gps_module
+    pps_pin: GPIO6
+    refid: PPS
+    @REFCLOCK@
+  - platform: ntp
+    id: ntp_time
+    set_system_time: false
+    @DHCP@ # the DHCP scan of the client: the code under USE_NTP_DHCP
+    servers:
+      - ntp.example.com
+
+ntp_server:
+  @SERVED@
+
+sensor:
+  - platform: ntp_info
+    ntp_id: ntp_time
+    stratum:
+      name: NTP info stratum
