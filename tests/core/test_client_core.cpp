@@ -203,3 +203,53 @@ TEST_CASE("client: removing the followed source starts a selection at once, whic
   // Never SYNCED with nothing followed.
   CHECK((core.state() != SyncState::SYNC_STATE_SYNCED || core.source(0).selected || core.source(1).selected));
 }
+
+TEST_CASE("client: after a failed selection nothing is followed until the chosen source has a new sample") {
+  Bench b;
+  b.cfg.build_time_unix_s = UTC0 / S - 86400;
+  ClientCore core(b.cfg, b.rng, 0);
+  REQUIRE(core.add_source(SourceConfig{}, 0) == 0);
+  REQUIRE(core.add_source(SourceConfig{}, 0) == 1);
+  // Both answer; source 0, 1 ms away, is closer than source 1 (3 ms) and is followed.
+  for (int k = 0; k < 3; k++) {
+    b.request(core, 0, k * 2 * S);
+    b.request(core, 1, k * 2 * S);
+    REQUIRE(b.reply(core, 0, 1000) == RxStatus::RX_STATUS_SAMPLE_NEW);
+    REQUIRE(b.reply(core, 1, 3000) == RxStatus::RX_STATUS_SAMPLE_NEW);
+  }
+  core.tick(5 * S);
+  REQUIRE(core.state() == SyncState::SYNC_STATE_SYNCED);
+  REQUIRE(core.source(0).selected);
+
+  // Source 1 answers a second off for a while: the two sources disagree, so neither is followed (SPEC 5.3).
+  int64_t now = 6 * S;
+  for (int k = 0; k < 8 && core.selection_report().outcome != SelectionOutcome::SELECTION_OUTCOME_NO_MAJORITY; k++) {
+    b.request(core, 1, now);
+    uint8_t rep[NTP_PACKET_SIZE];
+    const int64_t t = UTC0 + now + S;
+    make_reply(b.req[1], (t + 3000) * 1000, (t + 3050) * 1000, rep);
+    core.on_response(1, rep, sizeof(rep), now + 6050);
+    now += 2 * S;
+  }
+  REQUIRE(core.selection_report().outcome == SelectionOutcome::SELECTION_OUTCOME_NO_MAJORITY);
+  CHECK(!core.source(0).selected);
+  CHECK(!core.source(1).selected);
+
+  // Source 1 is right again. The selection chooses source 0, the closer one; its sample is not new since the last
+  // clock update, and source 0 is no longer the followed source, so the selection waits for a sample of it. A core
+  // that still followed source 0 would carry on with it at once.
+  b.request(core, 1, now);
+  REQUIRE(b.reply(core, 1, 3000) == RxStatus::RX_STATUS_SAMPLE_NEW);
+  CHECK(core.selection_report().outcome == SelectionOutcome::SELECTION_OUTCOME_WAITS_UPDATE);
+  CHECK(core.selection_report().selected == -1);
+  CHECK(!core.source(0).selected);
+  CHECK(!core.source(1).selected);
+  CHECK(core.state() != SyncState::SYNC_STATE_SYNCED);
+
+  // Source 0 answers: it is followed again.
+  b.request(core, 0, now + S);
+  REQUIRE(b.reply(core, 0, 1000) == RxStatus::RX_STATUS_SAMPLE_NEW);
+  CHECK(core.selection_report().outcome == SelectionOutcome::SELECTION_OUTCOME_SELECTED);
+  CHECK(core.selection_report().selected == 0);
+  CHECK(core.source(0).selected);
+}
