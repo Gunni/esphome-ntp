@@ -10,7 +10,8 @@ Runs, and fails if any of them fails:
     Python under tests/;
   - pylint (ESPHome's pin and settings) on the components;
   - script/ci-custom.py, ESPHome's checks, on the components;
-  - the unit tests of the verdicts of the test scripts (tests/host/verdict_test.py, tests/run_test.py);
+  - the unit tests of the verdicts of the test scripts (tests/host/verdict_test.py, tests/run_test.py,
+    tests/clknetsim/baseline_gate_test.py);
   - clang's thread-safety analysis: the host build (tests/CMakeLists.txt) with clang++, where -Wthread-safety is
     an error, and tests/thread_safety/must_fail.cpp, whose cases must each fail to build (needs clang++ on PATH),
     and the device files that take the locks, from an ESP32-C3 build with ESPHome (tests/thread_safety_device.py,
@@ -222,6 +223,13 @@ def main() -> int:
         run(
             "run.py verdict (unit)",
             [sys.executable, "tests/run_test.py"],
+            ROOT,
+        )
+    )
+    results.append(
+        run(
+            "gate verdicts (unit)",
+            [sys.executable, "tests/clknetsim/baseline_gate_test.py"],
             ROOT,
         )
     )

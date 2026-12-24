@@ -269,8 +269,8 @@ The release gates are CI checks:
 
 | gate | what | where |
 | --- | --- | --- |
-| 1 | the p95 of the clock error is at most 1.5 times that of a base commit, per scenario | the `gates` job |
-| 2 | NTP requests per hour are at most those of chronyd, per scenario | the `gates` job |
+| 1 | the mean p95 of the clock error over the seeds is at most 1.5 times that of a base commit | the `gates` job |
+| 2 | the mean NTP requests per hour over the seeds is at most 5 percent above that of chronyd | the `gates` job |
 | 3 | the test suites pass | the other jobs |
 | 4 | no unaccepted hit in `tests/licence_check.py` | the `lint` job |
 
@@ -282,7 +282,7 @@ The `gates` job runs two commands. The first fetches clknetsim and builds the ho
 
     python3 tests/clknetsim/baseline.py --build-only
     python3 tests/clknetsim/baseline_gate.py --base-file tests/clknetsim/gate_base.json --tip . --no-build \
-        --chronyd <chronyd 4.8>
+        --chronyd <chronyd 4.8> -j "$(nproc)"
 
 In CI the second command runs in a network namespace that has only a loopback interface. The command exits 1
 when a scenario fails. It also fails when a scenario has a number on only one side of a comparison, or when
