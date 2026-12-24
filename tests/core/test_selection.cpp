@@ -83,17 +83,32 @@ TEST_CASE("selection: trusted sources decide; an untrusted one must lie within t
   in[1] = source(1000, 100);  // outside: the untrusted majority doesn't matter
   in[2] = source(1000, 100);
   in[3] = source(10, 50);  // within the trusted interval
+#if NTP_MAX_REFCLOCKS > 0  // a fifth input exists only with a reference clock slot
   in[4] = source(90, 50);  // overlaps the trusted point, but sticks out of [-100, 100]
+#endif
   const SelectionResult r = run(sel, in, 3);
   CHECK(r.trusted && r.candidates == 1 && r.agree == 1);
   CHECK(r.outcome == SelectionOutcome::SELECTION_OUTCOME_SELECTED);
   CHECK(r.state[1] == SelectState::SELECT_STATE_FALSETICKER && r.state[2] == SelectState::SELECT_STATE_FALSETICKER);
+  CHECK(r.truechimer[0] && r.truechimer[3]);
+#if NTP_MAX_REFCLOCKS > 0
   CHECK(r.state[4] == SelectState::SELECT_STATE_UNTRUSTED);
-  CHECK(r.truechimer[0] && r.truechimer[3] && !r.truechimer[4]);
+  CHECK(!r.truechimer[4]);
+#endif
   CHECK(r.chosen == 3);  // an untrusted survivor may be followed: it can't move the result out
 }
 
-TEST_CASE("selection: require and the fewest sources (SPEC 5.3)") {
+TEST_CASE("selection: the fewest sources (SPEC 5.3)") {
+  Selector sel;
+  Inputs in;
+  in[0] = source(0, 100);
+  in[1] = source(10, 100);
+  CHECK(run(sel, in, 0, 3).outcome == SelectionOutcome::SELECTION_OUTCOME_TOO_FEW_SOURCES);
+  CHECK(run(sel, in, 0, 2).outcome == SelectionOutcome::SELECTION_OUTCOME_SELECTED);
+}
+
+#if NTP_MAX_REFCLOCKS > 0
+TEST_CASE("selection: require (SPEC 5.3)") {
   Selector sel;
   Inputs in;
   in[0] = source(0, 100);
@@ -104,10 +119,8 @@ TEST_CASE("selection: require and the fewest sources (SPEC 5.3)") {
   in[MAX_SOURCES].est.usable = false;  // not even a candidate: it still requires
   in[MAX_SOURCES].est.status = SourceStatus::SOURCE_STATUS_BAD_STATS;
   CHECK(run(sel, in, 0).outcome == SelectionOutcome::SELECTION_OUTCOME_NO_REQUIRED);
-  in[MAX_SOURCES] = SelectInput{};
-  CHECK(run(sel, in, 0, 3).outcome == SelectionOutcome::SELECTION_OUTCOME_TOO_FEW_SOURCES);
-  CHECK(run(sel, in, 0, 2).outcome == SelectionOutcome::SELECTION_OUTCOME_SELECTED);
 }
+#endif
 
 TEST_CASE("selection: a preferred survivor leaves the others not preferred; stratum weighs 1 ms") {
   Selector sel;
@@ -124,6 +137,7 @@ TEST_CASE("selection: a preferred survivor leaves the others not preferred; stra
   st[0] = source(0, 1500, 0, 1);
   st[1] = source(0, 600, 0, 2);
   CHECK(run(s2, st, 0).chosen == 0);  // 1500 + 100 < 600 + 1000 + 100
+#if NTP_MAX_REFCLOCKS > 0
   // A reference clock wins a tie with a server (the NTP margin).
   Selector s3;
   Inputs tie;
@@ -131,6 +145,7 @@ TEST_CASE("selection: a preferred survivor leaves the others not preferred; stra
   tie[MAX_SOURCES] = source(0, 500, 0, 1);
   tie[MAX_SOURCES].ntp = false;
   CHECK(run(s3, tie, MAX_SOURCES).chosen == MAX_SOURCES);
+#endif
 }
 
 TEST_CASE("selection: a source whose reach register is empty is not selectable, however fresh its samples") {

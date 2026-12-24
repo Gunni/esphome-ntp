@@ -176,6 +176,7 @@ TEST_CASE("reply: t3 before t2 is accepted (a server within its precision)") {
   CHECK(b.respond(rep, NTP_PACKET_SIZE, 2050) == RxStatus::RX_STATUS_SAMPLE_NEW);
 }
 
+#if NTP_HAS_SERVED
 TEST_CASE("reply: timing loops only while serving: our refid upstream, or our server's reply (SPEC 2.3)") {
   Bench b;
   const uint32_t ours = 0x0A000005;
@@ -211,6 +212,7 @@ TEST_CASE("reply: timing loops only while serving: our refid upstream, or our se
   b.ctx.own[1].root_delay = s_to_ntp_short(0.003);
   CHECK(b.exchange(10 * S, 0, own) == RxStatus::RX_STATUS_SYNC_LOOP);
 }
+#endif
 
 TEST_CASE("reply: the median filter holds F polls; misses and non-samples count (SPEC 2.5)") {
   SourceConfig cfg;

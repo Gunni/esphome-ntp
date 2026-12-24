@@ -2,8 +2,9 @@
 #   lint       tests/lint.py: ESPHome's lint at ESPHome's pins (clang-format, ruff, pylint, script/ci-custom.py)
 #              on a checkout of ESPHome at the version tests/requirements.txt pins, plus `esphome config` of
 #              every compile test. clang-tidy is not run (it needs ESPHome's PlatformIO build).
-#   unit       tests/run.py: the core, gps_pps and ntp_server unit tests (dual stack, IPv4 only, IPv6 only) and
-#              the simulator's scenarios, plain, under ASan + UBSan, and under TSan. CMake + g++, no ESPHome.
+#   unit       tests/run.py: the core (also as a device with the ntp client alone builds it), gps_pps and
+#              ntp_server unit tests (dual stack, IPv4 only, IPv6 only) and the scenarios of the simulator,
+#              plain, under ASan + UBSan, and under TSan. CMake + g++, no ESPHome.
 #   host       tests/host/*_test.py: the real components (ESPHome host builds) against chronyd, plus our
 #              server and the address families. Each test waits on what it checks (a
 #              state, a log line) with its limit as the deadline. About 15 min. Before them tests/glue/run.py: the

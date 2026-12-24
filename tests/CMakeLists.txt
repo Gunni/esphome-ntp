@@ -70,8 +70,16 @@ file(GLOB TEST_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/core/*.cpp)
 add_executable(core_tests ${TEST_SOURCES})
 target_link_libraries(core_tests PRIVATE ntp_core Threads::Threads)
 
+# The same tests on the core as a device with the ntp client alone builds it (core_config.h): no reference clock
+# slots and no loop detection. Tests of those parts are guarded in their files.
+add_executable(core_tests_client_only ${TEST_SOURCES} ${CORE_SOURCES})
+target_compile_definitions(core_tests_client_only PRIVATE NTP_MAX_REFCLOCKS=0 NTP_HAS_SERVED=0)
+target_include_directories(core_tests_client_only PRIVATE ${CORE_DIR} ${INCLUDE_ROOT})
+target_link_libraries(core_tests_client_only PRIVATE Threads::Threads)
+
 enable_testing()
 add_test(NAME core_tests COMMAND core_tests)
+add_test(NAME core_tests_client_only COMMAND core_tests_client_only)
 
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/sim/sim_main.cpp)
   file(GLOB SIM_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/sim/*.cpp)

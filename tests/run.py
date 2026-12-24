@@ -7,7 +7,8 @@
   python3 tests/run.py --only tests|sim     unit tests (core, gps_pps, ntp_server, ntp_info, transport) or the simulator
   python3 tests/run.py --sim-args "--scenario wifi_1 --verbose"
   python3 tests/run.py --families dual   only the dual-stack build (default: dual, then the core
-                                         tests again IPv4-only and IPv6-only)
+                                         tests again IPv4-only and IPv6-only). The dual build runs the core
+                                         tests twice: in full, and as a client alone (no reference clocks)
 
 Needs CMake and a C++17 compiler (g++ or clang++); no network, no ESPHome. The build goes to
 build/<sanitizer>/<families>/ (gitignored). Exit status is non-zero when anything fails.
@@ -34,6 +35,7 @@ PROJECT = HERE.parent
 
 UNIT_PROGRAMS = (
     "core_tests",
+    "core_tests_client_only",
     "gps_pps_tests",
     "ntp_server_tests",
     "ntp_info_tests",
@@ -226,6 +228,9 @@ def main() -> int:
     if checks and checks[0] not in missing:
         status |= ubsan_must_fail(build / checks[0])
     if do_tests:
+        # core_tests runs the core with 4 reference clock slots and the loop detection; core_tests_client_only
+        # runs the cases outside the guards on the core as a device with the ntp client alone builds it (no
+        # reference clocks, no loop detection).
         for name in UNIT_PROGRAMS:
             if name in missing:
                 continue
