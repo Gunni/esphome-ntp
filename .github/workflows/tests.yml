@@ -348,7 +348,9 @@ jobs:
     if: ${{ !inputs.area || inputs.area == 'all' || inputs.area == 'gates' }}
     # The Ubuntu release stays the same when GitHub moves the ubuntu-latest label.
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # A bound, not a measurement on a runner. The four seeds of baseline_gate.py took 1206 s with -j 10 on a build VM.
+    # A runner has 4 vCPUs, so about 2.5 times as long: 50 minutes, plus the builds. The limit is 3 times that.
+    timeout-minutes: 180
     env:
       CHRONYD: /home/runner/chrony/chronyd   # built below; set, so a missing chronyd fails instead of SKIPPED
       CCACHE_MAXSIZE: 300M
@@ -416,5 +418,5 @@ jobs:
             ip link set lo up
             exec setpriv --reuid "$0" --regid "$1" --clear-groups -- \
               python3 tests/clknetsim/baseline_gate.py --base-file tests/clknetsim/gate_base.json --tip . --no-build \
-                --chronyd "$2"
-          ' "$(id -u)" "$(id -g)" "$CHRONYD"
+                --chronyd "$2" -j "$3"
+          ' "$(id -u)" "$(id -g)" "$CHRONYD" "$(nproc)"

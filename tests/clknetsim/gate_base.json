@@ -1,30 +1,30 @@
 {
- "commit": "ec50eeba13c796216e5d76d92a7a2fcd9349beb9",
+ "commit": "8e4b1b5b62b42651f70abfcf7c7efb014745b93e",
  "chrony": {
-  "defaults": 129.171,
-  "largetimeoffset-": 129.64,
-  "largetimeoffset+": 129.64,
-  "externalstep-": 129.638,
-  "externalstep+": 129.638,
-  "largejitter": 35779.148,
-  "largewander": 407.11,
-  "sourceselection1": 229.309,
-  "sourceselection2": 235.862,
-  "sourceselection3": 1051954.848,
-  "asymjitter": 497.597,
-  "intermittent": 623.162,
-  "packetloss": 229.257
+  "defaults": 173.388,
+  "largetimeoffset-": 174.211,
+  "largetimeoffset+": 174.211,
+  "externalstep-": 174.505,
+  "externalstep+": 174.505,
+  "largejitter": 49064.94,
+  "largewander": 579.651,
+  "sourceselection1": 149.327,
+  "sourceselection2": 160.521,
+  "sourceselection3": 1050613.474,
+  "asymjitter": 262.32,
+  "intermittent": 2178.091,
+  "packetloss": 185.715
  },
  "sim": {
-  "eth_1": 53.261,
-  "eth_3": 63.038,
-  "wifi_1": 801.17,
-  "wifi_3": 827.06,
-  "eth_falseticker": 56.32,
-  "eth_holdover": 52.775,
-  "wifi_holdover": 571.327,
-  "eth_kod": 37.135,
-  "wifi_boot_stalls": 668.619
+  "eth_1": 52.365,
+  "eth_3": 63.183,
+  "wifi_1": 806.839,
+  "wifi_3": 832.186,
+  "eth_falseticker": 57.261,
+  "eth_holdover": 55.707,
+  "wifi_holdover": 592.217,
+  "eth_kod": 37.182,
+  "wifi_boot_stalls": 623.182
  },
  "ntp_sim": {
   "eth_1": 38.3,
@@ -34,7 +34,7 @@
   "eth_falseticker": 42.6,
   "eth_holdover": 30.8,
   "wifi_holdover": 308.2,
-  "eth_kod": 23.2,
+  "eth_kod": 23.1,
   "eth_saved_freq": 29.9,
   "wifi_boot_stalls": 668.9
  }
