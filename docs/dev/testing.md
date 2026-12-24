@@ -129,7 +129,7 @@ for users' lambdas goes in `ALLOWED_UNUSED`, and an entry there that is no longe
 `--max-ccn`, `--max-nloc`, `--max-duplicates` and `--max-unused` replace a limit in every directory.
 `--report-only` turns the limits off.
 
-Last, it runs the licence self-check, `tests/licence_check.py`, which you can also run alone. Add `--diff <base>`
+It then runs the licence self-check, `tests/licence_check.py`, which you can also run alone. Add `--diff <base>`
 to check only the lines added since a commit. For each directory it counts how often our files name another
 NTP program, cite its source files, or use its identifiers or configuration words. Hits in our code are listed
 for a person to read. Hits in files that compare against that program, or run it, are only counted. A hit in our
@@ -137,6 +137,13 @@ code that a person has read and accepted is listed in `ACCEPTED` in `tests/licen
 the check fails when the hits differ from that list, so a new hit needs a person to read it and add it. With `--diff`
 it only reports.
 This is release gate 4.
+
+Last, it runs the compile matrix check, `tests/matrix_check.py`, which you can also run alone. It fails when a file
+`tests/components/<component>/test[-variant].<platform>.yaml` is selected by no entry of the compile matrix in
+`.github/workflows/tests.yml`, when a test file is not named like that or has a platform that
+`tests/components/build.py` does not know, and when a matrix entry selects no test file or names a component or a
+platform for which it selects none. Its self-test, `tests/matrix_check_test.py`, runs it on fixtures for each of these
+cases and for a clean tree, and `tests/lint.py` runs the self-test too.
 
 ## Against a real chrony
 

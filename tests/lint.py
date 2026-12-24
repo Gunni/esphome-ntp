@@ -17,7 +17,9 @@ Runs, and fails if any of them fails:
     which needs the ESP-IDF toolchain that ESPHome downloads);
   - the complexity, duplication and dead-code report (tests/complexity.py: lizard and cppcheck), on components/ and
     tests/core/, with its limits per directory (complexity.py's LIMITS; --report-only turns them off);
-  - the licence self-check (tests/licence_check.py): fails when the hits in our files differ from the accepted ones.
+  - the licence self-check (tests/licence_check.py): fails when the hits in our files differ from the accepted ones;
+  - the compile matrix check (tests/matrix_check.py): every compile test is in the workflow matrix and the reverse
+    (tests/matrix_check_test.py checks that check).
 
 The components are checked in a scratch copy of the ESPHome tree, under esphome/components/<name>/, where a
 pull request would put them, so ESPHome's settings apply to them exactly as to ESPHome's code. The checkout
@@ -39,6 +41,7 @@ import tempfile
 
 import complexity
 import licence_check
+import matrix_check
 import thread_safety_device
 
 HERE = Path(__file__).resolve().parent
@@ -230,6 +233,14 @@ def main() -> int:
     results.append(thread_safety_device.report())
     results.append(complexity.report(args))
     results.append(licence_check.report())
+    results.append(matrix_check.report())
+    results.append(
+        run(
+            "compile matrix check (unit)",
+            [sys.executable, "tests/matrix_check_test.py"],
+            ROOT,
+        )
+    )
 
     print("ALL PASSED" if all(results) else "FAILED", flush=True)
     return 0 if all(results) else 1
