@@ -6,6 +6,7 @@
 #include <cinttypes>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <deque>
@@ -172,15 +173,17 @@ class FakeTransport final : public Transport {
   const char *name_{nullptr};
 };
 
-core::IpAddress v4(uint8_t a, uint8_t b, uint8_t c, uint8_t d) {
-  return core::IpAddress::v4((uint32_t(a) << 24) | (uint32_t(b) << 16) | (uint32_t(c) << 8) | d);
-}
-
 // An address as the client parses it from its text (an IP literal in `servers:`).
 core::IpAddress ip(const char *text) {
   core::IpAddress a;
   core::IpAddress::parse(text, &a);
   return a;
+}
+
+core::IpAddress v4(uint8_t a, uint8_t b, uint8_t c, uint8_t d) {
+  char text[16];
+  snprintf(text, sizeof text, "%u.%u.%u.%u", a, b, c, d);
+  return ip(text);
 }
 
 // A reference clock `ahead_us` off the true time, with a sample every second while `on` (a GPS's PPS).
@@ -336,6 +339,11 @@ using esphome::ntp::ip;
 using esphome::ntp::logged;
 using esphome::ntp::v4;
 namespace core = esphome::ntp::core;
+
+TEST_CASE("glue: v4 builds the address of its four bytes in order") {
+  CHECK(v4(192, 0, 2, 1) == ip("192.0.2.1"));
+  CHECK(esphome::ntp::address_refid(v4(192, 0, 2, 1)) == 0xC0000201u);
+}
 
 TEST_CASE("glue: the reference ID of an address is the IPv4 address, or MD5(IPv6 address)[0:4] (RFC 5905 7.3)") {
   CHECK(esphome::ntp::address_refid(ip("192.0.2.1")) == 0xC0000201u);
