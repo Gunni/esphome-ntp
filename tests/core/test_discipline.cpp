@@ -80,11 +80,9 @@ TEST_CASE("discipline: frequency by a scalar Kalman update with wander and sprea
   CHECK_NEAR(d.residual_freq(), 2e-6, 1e-12);
   // 1000 s later the prior has grown by omega (1 ppm) in quadrature.
   const double sp2 = 16.8 + 1.0, sm2 = 0.25;
-  const double g = sp2 / (sp2 + sm2);
   d.update(1000 * S, estimate(0.0, 8e-6, 0.5));
   CHECK_NEAR(d.model().freq, 8e-6, 1e-12);
   CHECK_NEAR(d.freq_skew_ppm(), std::sqrt(sp2 * sm2 / (sp2 + sm2)), 1e-9);
-  CHECK(g > 0.9);
   // A measurement bound over B_upd carries nothing.
   const double f = d.model().freq;
   d.update(1100 * S, estimate(0.0, 100e-6, 2000.0));
@@ -207,8 +205,7 @@ TEST_CASE("client: an update before the build time is refused; holdover, then un
     if (raw == 100 * S) {
       CHECK(core.state() == SyncState::SYNC_STATE_SYNCING && l.refused > 0);
       CHECK(core.status(raw).refused_times == uint32_t(l.refused));
-      CHECK(core.selection_report().action == ClockAction::CLOCK_ACTION_REFUSED_BUILD_TIME ||
-            core.discipline().updates() == 0);
+      CHECK(core.selection_report().action == ClockAction::CLOCK_ACTION_REFUSED_BUILD_TIME);
       break;
     }
   }
