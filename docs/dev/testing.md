@@ -65,6 +65,14 @@ plain shadow memory and TSan see no difference when one of them is weakened.
 - The acquire load of the current-copy index in `load()` is needed by the C++ memory model. On RVWMO an address
   dependency from the index to the slot hides its absence.
 
+No plain shadow memory isolates one of these six. The writer can only fill plain memory before `store()`, and the
+reader can only read it after `load()`, so every such access is ordered by several edges at once: the words, the
+sequence number and the current-copy index all carry the same writer history. Weakening one leaves the others in
+place, and TSan sees no race. The test cannot place a plain write between the halves of a store without a reader
+that took the value early racing with it, which is a race by design. The other effect of these orders is on the
+order in which atomic loads see atomic stores. TSan does not model that, and x86 hardware does not reorder them.
+Setting each of the six to relaxed in turn and running the seqlock test under TSan eight times gave no failure.
+
 A stress run on a weakly ordered CPU (the ESP32-P4) or a model checker is needed to cover these.
 
 ## The glue
