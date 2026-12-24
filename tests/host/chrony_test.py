@@ -59,6 +59,34 @@ LINE = re.compile(
 )
 STEP_S = 5.0  # update_interval in ntp-host.yaml: one status line every 5 s
 STEADY_FROM = 12  # the status line at 60 s
+SYNC_LIMIT_S = 30
+LOG_TAIL_CHARS = 3000
+
+
+def seconds_text(t: float | None) -> str:
+    """A time in seconds for the report: whole seconds, or "never" when the event did not happen."""
+    return "never" if t is None else f"{t:.0f} s"
+
+
+def first_synced_at(rows: list[dict]) -> float | None:
+    """The time of the first status line in the state synced, or None when there is none."""
+    return next((r["t"] for r in rows if r["state"] == "synced"), None)
+
+
+def log_tail_report(failures: list[str], log: str) -> str | None:
+    """The end of the client log to print after a failure, or None when nothing failed."""
+    if not failures:
+        return None
+    return "  end of the client log:\n" + log[-LOG_TAIL_CHARS:]
+
+
+def sync_failure(first_synced: float | None) -> str | None:
+    """The failure line for the first SYNCED, or None when it came in time."""
+    if first_synced is not None and first_synced <= SYNC_LIMIT_S:
+        return None
+    if first_synced is None:
+        return f"never synchronised within {SYNC_LIMIT_S} s"
+    return f"not SYNCED within {SYNC_LIMIT_S} s (first SYNCED: {seconds_text(first_synced)})"
 
 
 def pct(values: list[float], p: float) -> float:
@@ -206,7 +234,7 @@ def main() -> int:
     chrony_stopped = (
         chrony_stopped_line * STEP_S if chrony_stopped_line is not None else None
     )
-    first_synced = next((r["t"] for r in rows if r["state"] == "synced"), None)
+    first_synced = first_synced_at(rows)
     steady = [
         r
         for r in rows
@@ -232,7 +260,8 @@ def main() -> int:
         f"\nchrony test ({len(rows)} status lines, chronyd stopped at status line {chrony_stopped} s):"
     )
     print(
-        f"  first SYNCED by status line {first_synced:.0f} s (lines every 5 s); model steps: {steps} (the first sync)"
+        f"  first SYNCED at {seconds_text(first_synced)} (limit {SYNC_LIMIT_S} s, status lines every 5 s); "
+        f"model steps: {steps} (the first sync)"
     )
     print(f"  steady state ({len(steady)} samples, 60 s .. chronyd stop):")
     print(
@@ -266,8 +295,9 @@ def main() -> int:
         failures.append(
             "the client's source port is not a random ephemeral port (RFC 9109)"
         )
-    if first_synced is None or first_synced > 30:
-        failures.append(f"not SYNCED within 30 s ({first_synced})")
+    failure = sync_failure(first_synced)
+    if failure:
+        failures.append(failure)
     if not vs or pct(vs, 0.95) >= 1000:
         failures.append(f"model - system p95 {pct(vs, 0.95):.1f} us >= 1000 us")
     if steps != 1:
@@ -278,6 +308,9 @@ def main() -> int:
         0.0 if math.isnan(host_moved_worst_us) else host_moved_worst_us
     ):
         failures.append("model - system outside the error bound in holdover")
+    tail = log_tail_report(failures, log)
+    if tail:
+        print(tail)
     print("PASS" if not failures else "FAIL: " + "; ".join(failures))
     return 0 if not failures else 1
 

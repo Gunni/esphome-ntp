@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import sys
 
+from chrony_test import first_synced_at, log_tail_report, seconds_text, sync_failure
 from hostlib import EXIT_CODE, FAIL, MOVED, PASS, course_deviation, verdict
 
 OFFSET = ["raw offset 500.00 ms"]
@@ -57,6 +58,54 @@ def main() -> int:
         ok = got == want and EXIT_CODE[got] == EXIT_CODE[want]
         bad += not ok
         print(f"  {what}: {got} (exit {EXIT_CODE[got]}) {'ok' if ok else 'WRONG'}")
+    sync_cases = [
+        ("first SYNCED at 25 s", sync_failure(25.0), None),
+        ("first SYNCED at 30 s", sync_failure(30.0), None),
+        (
+            "first SYNCED at 35 s",
+            sync_failure(35.0),
+            "not SYNCED within 30 s (first SYNCED: 35 s)",
+        ),
+        (
+            "never SYNCED",
+            sync_failure(None),
+            "never synchronised within 30 s",
+        ),
+        ("never SYNCED, as text", seconds_text(None), "never"),
+        ("time as text", seconds_text(12.0), "12 s"),
+        (
+            "log without a synced line",
+            first_synced_at([{"t": 0.0, "state": "unsynced"}]),
+            None,
+        ),
+        (
+            "log with a synced line",
+            first_synced_at(
+                [{"t": 0.0, "state": "unsynced"}, {"t": 5.0, "state": "synced"}]
+            ),
+            5.0,
+        ),
+        ("no log lines", first_synced_at([]), None),
+        ("log tail, no failure", log_tail_report([], "abc"), None),
+        (
+            "log tail, failure",
+            log_tail_report(["x"], "abc"),
+            "  end of the client log:\nabc",
+        ),
+        (
+            "log tail is cut, length of the text",
+            len(log_tail_report(["x"], "a" * 5000) or ""),
+            len("  end of the client log:\n") + 3000,
+        ),
+        (
+            "log without a synced line, the whole failure path",
+            sync_failure(first_synced_at([{"t": 0.0, "state": "unsynced"}])),
+            "never synchronised within 30 s",
+        ),
+    ]
+    for what, got, want in sync_cases:
+        bad += got != want
+        print(f"  {what}: {got!r} {'ok' if got == want else 'WRONG'}")
     bad += not (steady_ppm < 100 and wobble < 1000 < step)
     print("PASS" if not bad else f"FAIL: {bad} wrong")
     return 1 if bad else 0
