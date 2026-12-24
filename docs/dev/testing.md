@@ -288,9 +288,65 @@ In CI the second command runs in a network namespace that has only a loopback in
 when a scenario fails. It also fails when a scenario has a number on only one side of a comparison, or when
 chronyd has none. The only scenarios left out are those that `baseline.py` says it does not port.
 
+Every clknetsim scenario runs once per seed, one seed after the other, each with all of `-j`. The second command
+runs the seeds 101, 1, 2 and 3 (`SEEDS` in `baseline_gate.py`). A seed is the `CLKNETSIM_RANDOM_SEED` of its runs.
+It seeds the random bytes that every node reads and the random numbers of clknetsim: the frequency walk of the
+clocks and, in the scenarios ported from chrony, the network delays. The delays and stalls of the scenarios ported
+from the simulator are drawn from a seed in each scenario, so they are the same in every run. `ntp_sim` runs once,
+with the seeds in its scenarios. `baseline.py --seed <n>` runs the scenarios for one seed, in run folders that carry
+the seed. The command prints the time of each seed: with `-j 10` one seed took 278 to 333 seconds, and the four
+seeds of the tip 1206 seconds. The limit of the `gates` job is set by `timeout-minutes` in the workflow.
+
+Gate 1 compares the mean p95 of the tip with the base. The table also shows the lowest and highest ratio of one
+seed. Gate 2 compares the mean requests per hour of ours with the mean of chronyd, which sees the same random
+streams, plus a margin of 5 percent of the mean of chronyd (`MARGIN` in `baseline_gate.py`). The table shows the
+mean, the lowest and highest value and the standard deviation of one seed of ours, and the limit. A seed with no
+number fails the gate.
+
+The margin is proportional to the number of requests. In the simulator scenarios it is 2.9 to 3.0 requests per hour
+in `eth_1`, `wifi_1` and `wifi_holdover`, 6.0 in `eth_holdover`, 8.8 in `eth_3`, `wifi_3` and `eth_falseticker`, and
+17.0 in `eth_kod`. In these eight scenarios the mean of ours is within 1.6 requests per hour of that of chronyd, and
+the difference has a standard deviation below 0.5 over eight seeds. Gate 2 therefore lets a client that sends up to
+5 percent more requests than chronyd pass in those scenarios.
+
+#### What the gates catch
+
+Gate 1: when a change does not alter what the client does in a scenario, the tip measures the number of the base and
+the ratio is 1.00. The p95 of a scenario varies between seeds. Over the four seeds, `intermittent` has a mean of
+2178 and a standard deviation of 1386 (in µs), and `largejitter` 49065 and 37462. A change that moves the random
+stream a client sees, such as the number or the timing of its packets, draws new values from the same seeds, and the
+gate judges that draw as well as the change. The numbers below are those of the base commit on the four seeds of the
+gates and on the seeds 4 to 7 (`baseline.py --seed <n> --json <file>`). Take the eight seeds, and split them every
+possible way (70 ways) into four for the base and four for the tip.
+
+- False failures: with no change, the tip fails the 1.5 times check for `intermittent` in 11 splits (16 percent),
+  for `largejitter` in 18 (26 percent) and for `sourceselection1` in 14. Twelve of the 13 scenarios ported from
+  chrony fail in at least one split, and no scenario ported from the simulator does. After a change at parity that
+  moves the stream, measure both trees on other seeds (`baseline.py --only <scenario> --seed <n>` in each) and
+  compare the means: a regression shows on the other seeds as well, a draw does not.
+- Missed regressions: when the p95 of the tip is 2 times that of the base in every seed, the splits catch it in 45
+  of 70 for `largejitter`, in 57 for `intermittent`, in 55 to 61 for ten other scenarios ported from chrony, in 70
+  for `sourceselection3` and in 68 to 70 for the scenarios ported from the simulator. All 70 splits catch it in
+  every scenario only above 3.25 times (`largejitter`). A regression of less than 1.5 times in the mean is not
+  caught in any scenario.
+
+Gate 2: the difference between ours and chronyd also varies between seeds. For `wifi_boot_stalls` it has a mean of 9.2
+requests per hour and a standard deviation of 10.1 over the four seeds, and 6.2 and 7.9 over the eight. The limit is
+16.4 above chronyd. Gate 2 judges the mean of four seeds, which has a standard deviation of 3.95 (7.9 divided by the
+square root of 4), so the limit is 4.2 standard deviations of that mean away from a client with no difference to
+chronyd. The present client is above chronyd in `wifi_boot_stalls`: on the four seeds of the gates it has 336.8 against
+a limit of 343.9, 7.1 requests per hour of headroom. Of the 70 choices of four of the eight seeds, none fails
+`wifi_boot_stalls` or `eth_3`, and 8 fail `asymjitter`, where chronyd has 7.7 requests per hour, the margin is 0.4 and
+the difference has a standard deviation of 1.9.
+
 `tests/clknetsim/gate_base.json` holds the base numbers and the commit they were measured at. To move the base,
 measure a commit with `python3 tests/clknetsim/baseline_gate.py --base <commit> --tip . --chronyd <chronyd 4.8>`
-and copy `build/gates/<first 7 characters of the commit>.json` over it.
+and copy `build/gates/<first 7 characters of the commit>.json` over it. The base runs with the same four seeds as
+the tip, and the file holds the mean over the seeds of the p95 of each scenario, which is what gate 1 compares the
+mean of the tip with.
+
+The file holds the numbers of the commit that it names. That commit pins the build time of the simulator builds, so a
+rerun gives the same numbers for the same chronyd, clknetsim and ESPHome.
 
 ## Compile tests
 
