@@ -228,7 +228,8 @@ The tests build the client in all three sizes: with no reference clock slot (the
 (ntp_server/test-refclock) and with two (gps_pps/test-refclocks.esp32-idf.yaml). They also build it with and
 without an `ntp_server` on the client. `config_checks.py` reads the slot count from the generated build file.
 `tests/run.py` also builds the simulator as a client alone, with no slots and no loop detection, and checks that
-it prints the same as `ntp_sim`. With `dhcp: true` the code generator sets `CONFIG_LWIP_DHCP_GET_NTP_SRV`,
+it prints the same as `ntp_sim`. Both runs must exit with status 0, and the report names a run that does not,
+with the end of its output. With `dhcp: true` the code generator sets `CONFIG_LWIP_DHCP_GET_NTP_SRV`,
 `..._MAX_NTP_SERVERS` and `CONFIG_LWIP_SNTP_MAX_SERVERS`.
 
 ## GitHub Actions
