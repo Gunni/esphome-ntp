@@ -1,6 +1,9 @@
 // gps_pps's PPS ring (pps_ring.h): the edges in order, and a loop that fell behind by more than the ring loses
 // the oldest, counted as overruns.
+#include <atomic>
+#include <chrono>
 #include <cstdint>
+#include <thread>
 
 #include "../core/mini_test.h"
 #include "../../components/gps_pps/pps_ring.h"
@@ -34,4 +37,49 @@ TEST_CASE("pps ring: drains in order; overwritten stamps count as overruns") {
   REQUIRE(n == PpsRing::N);
   CHECK(out[0] == 7000000 && out[7] == 14000000);
   CHECK(overruns == 3);
+}
+
+TEST_CASE("pps ring: the stamp of one edge reaches the consumer through the head alone") {
+  // The producer thread plays the ISR and waits for the consumer after each stamp, so only the head orders the plain
+  // slot store before the slot read. See docs/dev/testing.md for what each run proves.
+  constexpr int64_t EDGES = 20000;
+  PpsRing ring;
+  std::atomic<int64_t> taken{0};
+  std::atomic<bool> timed_out{false};
+  // A ring bug that loses a stamp or a hand-over stalls both loops, so each wait gives up after the deadline.
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+  auto give_up = [&] {
+    if (std::chrono::steady_clock::now() > deadline)
+      timed_out.store(true);
+    std::this_thread::yield();
+    return timed_out.load();
+  };
+  std::thread isr([&] {
+    for (int64_t i = 1; i <= EDGES; i++) {
+      ring.producer().push(i * 1000000 + 7);
+      while (taken.load(std::memory_order_acquire) != i)
+        if (give_up())
+          return;
+    }
+  });
+  int64_t wrong = 0;
+  for (int64_t i = 1; i <= EDGES && !timed_out.load(); i++) {
+    while (ring.consumer().empty())
+      if (give_up())
+        break;
+    if (timed_out.load())
+      break;
+    int64_t out[PpsRing::N];
+    uint32_t overruns = 0, n;
+    {
+      esphome::ntp::IrqLock lock;
+      n = ring.consumer().drain(out, &overruns);
+    }
+    if (n != 1 || overruns != 0 || out[0] != i * 1000000 + 7)
+      wrong++;
+    taken.store(i, std::memory_order_release);
+  }
+  isr.join();
+  CHECK(!timed_out.load());
+  CHECK(wrong == 0);
 }

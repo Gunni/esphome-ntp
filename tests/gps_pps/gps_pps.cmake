@@ -7,5 +7,5 @@ target_link_libraries(gps_pps_core PUBLIC ntp_core)
 
 file(GLOB GPS_PPS_TEST_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_LIST_DIR}/*.cpp)
 add_executable(gps_pps_tests ${GPS_PPS_TEST_SOURCES} ${CMAKE_CURRENT_LIST_DIR}/../core/test_main.cpp)
-target_link_libraries(gps_pps_tests PRIVATE gps_pps_core)
+target_link_libraries(gps_pps_tests PRIVATE gps_pps_core Threads::Threads)
 add_test(NAME gps_pps_tests COMMAND gps_pps_tests)

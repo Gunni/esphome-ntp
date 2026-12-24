@@ -1,5 +1,6 @@
 #include <atomic>
 #include <thread>
+#include <vector>
 
 #include "../../components/ntp/clock.h"
 #include "mini_test.h"
@@ -110,21 +111,34 @@ TEST_CASE("model clock: PreciseClock view of a published snapshot") {
 
 TEST_CASE("seqlock: readers never see a torn snapshot under a concurrent writer") {
   // The writer keeps fields in a fixed relation (utc0 == raw0 * 3, err0 == raw0, generation == raw0 & mask);
-  // a torn read breaks it.
+  // a torn read breaks it. A reader can take a store before its commit, so the next read can be one store older.
+  // The plain shadow memory makes TSan see the happens-before edges: see docs/dev/testing.md for what each run proves.
+  constexpr int64_t STORES = 300000;
+  std::vector<int64_t> shadow(STORES + 1);
+  auto shadow_of = [](int64_t i) { return i * 7 + 1; };
+  shadow[0] = shadow_of(0);
   SeqLockWriter<ModelSnapshot> lock;
   std::atomic<bool> stop{false};
   std::atomic<long> torn{0}, reads{0};
   auto reader = [&] {
+    int64_t last = 0;
     while (!stop.load(std::memory_order_relaxed)) {
+      const uint32_t n = lock.sequence();  // stores completed before this read
+      const int64_t n_shadow = shadow[n];  // plain: ordered after the fill by the store counter
       ModelSnapshot s = lock.load();
       if (s.utc0 != s.raw0 * 3 || s.err0_us != double(s.raw0) || s.generation != uint32_t(s.raw0 & 0xFFFF))
         torn++;
+      else if (s.raw0 < int64_t(n) || s.raw0 + 1 < last || shadow[s.raw0] != shadow_of(s.raw0) ||
+               n_shadow != shadow_of(n))
+        torn++;  // stale, back by more than one store, or a plain value the writer did not write
+      last = s.raw0;
       reads++;
     }
   };
   std::thread r1(reader), r2(reader);
   ModelSnapshot s{};
-  for (int64_t i = 1; i <= 300000; i++) {
+  for (int64_t i = 1; i <= STORES; i++) {
+    shadow[i] = shadow_of(i);
     s.raw0 = i;
     s.utc0 = i * 3;
     s.err0_us = double(i);
@@ -138,7 +152,7 @@ TEST_CASE("seqlock: readers never see a torn snapshot under a concurrent writer"
   r1.join();
   r2.join();
   CHECK(torn.load() == 0);
-  CHECK(lock.load().raw0 == 300000);
+  CHECK(lock.load().raw0 == STORES);
 }
 
 namespace {
