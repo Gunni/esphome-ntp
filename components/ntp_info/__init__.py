@@ -10,7 +10,12 @@ from functools import partial
 
 import esphome.codegen as cg
 from esphome.components.const import CONF_SOURCES
-from esphome.components.ntp import CONF_NTP_ID, NTPClient, only_on_supported
+from esphome.components.ntp import (
+    CONF_NTP_ID,
+    MIN_ESPHOME,
+    NTPClient,
+    only_on_supported,
+)
 from esphome.components.ntp.time import CONF_DHCP, CONF_DHCP_MAX_SERVERS
 import esphome.config_validation as cv
 from esphome.const import CONF_ID, CONF_PLATFORM, CONF_SERVERS
@@ -52,6 +57,7 @@ def platform_schema(
         }
     )
     return cv.All(
+        cv.require_esphome_version(*MIN_ESPHOME),
         cv.Schema(
             {
                 cv.GenerateID(): cv.declare_id(NTPInfo),

@@ -28,6 +28,7 @@ from . import (
     CONF_SET_SYSTEM_TIME,
     DISABLE_IPV4,
     DISABLE_IPV6,
+    MIN_ESPHOME,
     NTPClient,
     network_families,
     only_on_supported,
@@ -195,6 +196,7 @@ def _validate(config: ConfigType) -> ConfigType:
 
 
 CONFIG_SCHEMA = cv.All(
+    cv.require_esphome_version(*MIN_ESPHOME),
     time_.TIME_SCHEMA.extend(
         {
             cv.GenerateID(): cv.declare_id(NTPClient),

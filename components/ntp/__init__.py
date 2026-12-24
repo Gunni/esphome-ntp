@@ -39,6 +39,10 @@ CONF_STRATUM = "stratum"
 # its duration device class accepts.
 UNIT_MICROSECOND = "\u03bcs"
 
+# The oldest ESPHome release these components are written for (README.md in this folder), as the year, month and
+# patch that cv.require_esphome_version takes. It is the first validator in the schema of every component.
+MIN_ESPHOME = (2026, 12, 0)
+
 ntp_ns = cg.esphome_ns.namespace("ntp")
 NTPClient = ntp_ns.class_("NTPClient", time_.RealTimeClock)
 
