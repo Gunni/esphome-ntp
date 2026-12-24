@@ -11,7 +11,7 @@ These need CMake and a C++17 compiler (g++ or clang++). They need no network and
 
     python3 tests/run.py                        # unit tests + simulator
     python3 tests/run.py --sanitize address     # under ASan + UBSan; a UBSan finding fails the run
-    python3 tests/run.py --sanitize thread      # under TSan (the seqlock test)
+    python3 tests/run.py --sanitize thread      # under TSan (data races, memory orders)
     python3 tests/run.py --only sim --sim-args "--scenario wifi_1 --verbose"
     python3 tests/run.py --families dual        # the dual-stack build only (by default the core
                                                 # tests also run IPv4-only and IPv6-only)
@@ -32,6 +32,40 @@ crash the `ok` lines of the cases that ran before it may not be shown; run the p
 Outside the sanitizers, the build also checks that every stack frame of the plain C++ stays under 2 KB, once
 more at `-O0` (see `tests/CMakeLists.txt`). On a device this code runs on ESPHome's loop task, which has 8 KB of
 stack, and a frame can be far larger on the ESP32 than on the host (see `components/ntp/reset.h`).
+
+### What the three runs prove about memory orders
+
+The seqlock (`seqlock.h`) and the PPS ring (`pps_ring.h`) each have a stress test. The seqlock test is `seqlock:
+readers never see a torn snapshot ...` in `tests/core/test_clock_model.cpp`. It runs a writer and two reader
+threads. The ring test is `pps ring: the stamp of one edge reaches the consumer ...` in
+`tests/gps_pps/test_pps_ring.cpp`. It runs a producer and a consumer thread. The writer fills plain memory before
+it publishes, and a reader reads that memory after it takes the value. A race on that memory is a missing
+happens-before edge, which TSan reports.
+
+- The plain run checks the logic: no torn or stale snapshot, no read more than one store behind the one before, the
+  right stamps in order. On x86 a weakened memory order seldom changes the machine code or the hardware behaviour,
+  so this run does not notice one.
+- ASan and UBSan check memory errors and undefined behaviour. They know nothing about orders.
+- TSan checks the happens-before edges. It fails the run when one of four orders is weakened to relaxed: the
+  release store of the seqlock store counter, the acquire load of `sequence()`, the release store of the ring head
+  in `push()` and the acquire load of the head in `PpsRingConsumer::empty()`.
+
+Six more orders of the seqlock are not covered. The stress tests cannot tell them apart from the strong ones: the
+plain shadow memory and TSan see no difference when one of them is weakened.
+
+- The release stores of the words in `store_prepare_()` and the acquire loads of the words in `load()` order the
+  odd sequence number before the re-check of the sequence in `load()`. Without them a torn snapshot can pass the
+  re-check on a weakly ordered CPU such as one with RVWMO.
+- The release store of the sequence number at the end of `store_prepare_()` and the acquire load of the sequence
+  number at the start of `load()` keep a new even sequence number from showing with stale words, which is a
+  torn snapshot.
+- The release store of the current-copy index in `store_commit_()` keeps a reader from seeing the new index with
+  stale content of that copy, which is a value older than the committed one. With it weakened a reader still goes
+  back at most one store.
+- The acquire load of the current-copy index in `load()` is needed by the C++ memory model. On RVWMO an address
+  dependency from the index to the slot hides its absence.
+
+A stress run on a weakly ordered CPU (the ESP32-P4) or a model checker is needed to cover these.
 
 ## The glue
 

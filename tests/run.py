@@ -3,7 +3,7 @@
 
   python3 tests/run.py              unit tests + simulator (release-ish build)
   python3 tests/run.py --sanitize address   the same under ASan + UBSan
-  python3 tests/run.py --sanitize thread    the same under TSan (the seqlock test)
+  python3 tests/run.py --sanitize thread    the same under TSan (data races, memory orders)
   python3 tests/run.py --only tests|sim     unit tests (core, gps_pps, ntp_server, ntp_info, transport) or the simulator
   python3 tests/run.py --sim-args "--scenario wifi_1 --verbose"
   python3 tests/run.py --families dual   only the dual-stack build (default: dual, then the core
