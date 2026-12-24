@@ -78,13 +78,35 @@ def verdict(
     return "ALL PASSED"
 
 
+def how_it_ended(returncode: int) -> str:
+    """Words for a non-zero return code: a signal when negative, else the exit status."""
+    if returncode < 0:
+        return f"killed by signal {-returncode}"
+    return f"exited with status {returncode}"
+
+
 def same_output(first: Path, second: Path) -> int:
-    """Both programs print the same: 0, else 1 and the first line that differs."""
+    """Both programs exit with status 0 and print the same: 0, else 1 and every failing run (with the last
+    lines of its output) or the first line that differs."""
     print(f"+ {first.name} and {second.name}: the same output", flush=True)
-    outs = [
-        subprocess.run([str(p)], capture_output=True, text=True, check=False).stdout
+    runs = [
+        subprocess.run([str(p)], capture_output=True, text=True, check=False)
         for p in (first, second)
     ]
+    failed = [
+        (p, r) for p, r in zip((first, second), runs, strict=True) if r.returncode != 0
+    ]
+    if failed:
+        print(
+            "FAILED: "
+            + "; ".join(f"{p.name} {how_it_ended(r.returncode)}" for p, r in failed)
+        )
+        for p, r in failed:
+            tail = (r.stderr.strip() or r.stdout.strip()).splitlines()[-5:]
+            for line in tail:
+                print(f"  {p.name}: {line}")
+        return 1
+    outs = [r.stdout for r in runs]
     if outs[0] and outs[0] == outs[1]:
         return 0
     lines = [o.splitlines() for o in outs]
