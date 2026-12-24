@@ -162,6 +162,23 @@ TEST_CASE("names: at most one replacement per random window of up to an hour, ac
   CHECK(n.address(1) == v4(4));
 }
 
+TEST_CASE("names: the window between two replacements is up to 3600 s (SPEC 7.2)") {
+  test_util::TopRng rng;  // the longest window
+  ServerNames n;
+  n.init(&rng, 0);
+  n.add_name(0, "a.test", 0);
+  n.add_name(1, "b.test", 0);
+  lookup(n, 0, answer({1}), 0);
+  lookup(n, 0, answer({2}), 1);
+  n.on_poll(0, 0, 8, 100 * S);
+  lookup(n, 100 * S, answer({3}), 0);
+  ServerNames::Lookup l;
+  n.on_poll(1, 0, 8, 100 * S + 3599 * S);
+  CHECK(!n.next_lookup(100 * S + 3599 * S, true, true, &l));
+  n.on_poll(1, 0, 8, 100 * S + 3600 * S);
+  CHECK(n.next_lookup(100 * S + 3600 * S, true, true, &l));
+}
+
 TEST_CASE("names: 4 bad selections in a row from its samples replace a name; anything else resets the count") {
   test_util::TestRng rng(6);
   ServerNames n;

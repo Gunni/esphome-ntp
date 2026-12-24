@@ -42,6 +42,12 @@ class TestRng final : public RandomSource {
   uint64_t s_;
 };
 
+// A generator whose every draw is the top of its range: the longest random interval.
+class TopRng final : public RandomSource {
+ public:
+  uint32_t next_u32() override { return 0xFFFFFFFFu; }
+};
+
 struct ReplyOptions {
   uint8_t leap{0};
   uint8_t stratum{2};
