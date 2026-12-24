@@ -22,6 +22,7 @@
   python3 esphome-ntp/tests/clknetsim/baseline.py --no-ours       chronyd only (no ESPHome builds)
   python3 esphome-ntp/tests/clknetsim/baseline.py --json out.json the numbers, for comparing two commits
   python3 esphome-ntp/tests/clknetsim/baseline.py -j 4            4 simulations at a time (default: half the CPUs)
+  python3 esphome-ntp/tests/clknetsim/baseline.py --seed 7        CLKNETSIM_RANDOM_SEED 7 (default: SEED in run.py)
   python3 esphome-ntp/tests/clknetsim/baseline.py --build-only    fetch and build only; --no-build then needs no network
 
 Two sets of scenarios, each run with the same network, clocks and seed for every client:
@@ -456,7 +457,7 @@ CHRONYD_CLIENTS = {
 def run_chrony_scenario(
     sc: clk.Scenario, who: str, chronyd: str, keep: bool
 ) -> dict | None:
-    tmp = WORK / "run" / f"{sc.name}.{who}"
+    tmp = WORK / "run" / f"{sc.name}.{who}.s{clk.SEED}"
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True)
     nodes_n = sc.servers + 1
@@ -562,7 +563,7 @@ def build_ours(esphome: str, configs: dict[str, str], no_build: bool) -> bool:
 def run_sim_scenario(
     sc: SimScenario, who: str, chronyd: str, keep: bool
 ) -> dict | None:
-    tmp = WORK / "run" / f"{sc.name}.{who}"
+    tmp = WORK / "run" / f"{sc.name}.{who}.s{clk.SEED}"
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True)
     conf = write_sim_port(sc, tmp)
@@ -660,6 +661,13 @@ def main() -> int:
     )
     ap.add_argument("--json", help="also write the numbers to this file")
     ap.add_argument(
+        "--seed",
+        type=int,
+        default=clk.SEED,
+        help="CLKNETSIM_RANDOM_SEED: seeds the random numbers of clknetsim and the random bytes of every node "
+        "(default: %(default)s)",
+    )
+    ap.add_argument(
         "-j",
         "--jobs",
         type=int,
@@ -667,6 +675,7 @@ def main() -> int:
         help="simulations side by side (default: half the CPUs)",
     )
     args = ap.parse_args()
+    clk.SEED = args.seed
 
     chrony_scs = [sc for sc in clk.SCENARIOS if sc.kind == "client"]
     if args.list:
