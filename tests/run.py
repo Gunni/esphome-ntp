@@ -11,12 +11,17 @@
 
 Needs CMake and a C++17 compiler (g++ or clang++); no network, no ESPHome. The build goes to
 build/<sanitizer>/<families>/ (gitignored). Exit status is non-zero when anything fails.
+
+The programs of a run are removed before the build, so none is stale. A program the build did not make
+is a failure, and so is a run of the unit tests where --test-filter selects no case in any program. A filter
+with --only sim selects nothing in the simulator and is not an error.
 """
 
 from __future__ import annotations
 
 import argparse
 from pathlib import Path
+import re
 import shlex
 import shutil
 import subprocess
@@ -26,9 +31,51 @@ HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parent
 
 
+UNIT_PROGRAMS = (
+    "core_tests",
+    "gps_pps_tests",
+    "ntp_server_tests",
+    "ntp_info_tests",
+    "transport_tests",
+)
+SIM_PROGRAMS = ("ntp_sim", "ntp_sim_client_only")
+
+
 def run(cmd: list[str]) -> int:
     print("+", shlex.join(cmd), flush=True)
     return subprocess.call(cmd)
+
+
+def run_unit(cmd: list[str]) -> tuple[int, int]:
+    """Run a unit test program: its exit status and the number of cases it ran."""
+    print("+", shlex.join(cmd), flush=True)
+    selected = 0
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True) as proc:
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            print(line, end="", flush=True)
+            found = re.match(r"(\d+) test cases", line)
+            if found:
+                selected += int(found.group(1))
+    return proc.returncode, selected
+
+
+def verdict(
+    status: int,
+    missing: list[str],
+    selected: int,
+    filtered: bool,
+    unit_tests: bool = True,
+) -> str:
+    """The last line of a run: ALL PASSED only when every program ran, none failed and, when the unit tests
+    run with a filter, a case ran."""
+    if missing:
+        return "FAILED: not built: " + ", ".join(missing)
+    if status != 0:
+        return "FAILED"
+    if filtered and unit_tests and selected == 0:
+        return "FAILED: the filter selects no test case"
+    return "ALL PASSED"
 
 
 def same_output(first: Path, second: Path) -> int:
@@ -74,8 +121,10 @@ def main() -> int:
         return 2
     gen = ["-G", "Ninja"] if shutil.which("ninja") else []
 
-    def configure(families: str) -> Path | None:
+    def configure(families: str, programs: tuple[str, ...]) -> Path | None:
         build = PROJECT / "build" / (args.sanitize or "default") / families
+        for name in programs:
+            (build / name).unlink(missing_ok=True)
         if (
             run(
                 [
@@ -94,12 +143,21 @@ def main() -> int:
             return None
         return build
 
+    def finish(status: int, missing: list[str], selected: int) -> int:
+        text = verdict(status, missing, selected, bool(args.test_filter), do_tests)
+        print("\n" + text)
+        return 0 if text == "ALL PASSED" else 1
+
     status = 0
+    selected = 0
+    missing: list[str] = []
+    do_tests = args.only in (None, "tests")
+    do_sim = args.only in (None, "sim")
     # IPv4-only and IPv6-only: the core tests (addresses, refids); the rest doesn't depend on the families.
     for families in ("v4", "v6"):
         if args.families not in ("all", families) or args.only == "sim":
             continue
-        build = configure(families)
+        build = configure(families, ("core_tests",))
         if (
             build is None
             or run(
@@ -107,40 +165,36 @@ def main() -> int:
             )
             != 0
         ):
-            return 1
+            return finish(1, [], selected)
         cmd = [str(build / "core_tests")]
         if args.test_filter:
             cmd.append(args.test_filter)
-        status |= run(cmd)
+        code, count = run_unit(cmd)
+        status |= code
+        selected += count
     if args.families not in ("all", "dual"):
-        print("\nALL PASSED" if status == 0 else "\nFAILED")
-        return 0 if status == 0 else 1
-    build = configure("dual")
+        return finish(status, missing, selected)
+    build = configure("dual", UNIT_PROGRAMS + SIM_PROGRAMS)
     if build is None or run(["cmake", "--build", str(build), "--parallel"]) != 0:
-        return 1
+        return finish(1, [], selected)
 
-    if args.only in (None, "tests"):
-        cmd = [str(build / "core_tests")]
-        if args.test_filter:
-            cmd.append(args.test_filter)
-        status |= run(cmd)
-    for extra in (
-        "gps_pps_tests",
-        "ntp_server_tests",
-        "ntp_info_tests",
-        "transport_tests",
-    ):
-        if args.only in (None, "tests") and (build / extra).exists():
-            cmd = [str(build / extra)]
+    wanted = (UNIT_PROGRAMS + SIM_PROGRAMS) if do_tests else SIM_PROGRAMS[:1]
+    missing = [name for name in wanted if not (build / name).exists()]
+    if do_tests:
+        for name in UNIT_PROGRAMS:
+            if name in missing:
+                continue
+            cmd = [str(build / name)]
             if args.test_filter:
                 cmd.append(args.test_filter)
-            status |= run(cmd)
-    if args.only in (None, "sim") and (build / "ntp_sim").exists():
+            code, count = run_unit(cmd)
+            status |= code
+            selected += count
+    if do_sim and "ntp_sim" not in missing:
         status |= run([str(build / "ntp_sim"), *shlex.split(args.sim_args)])
-    if args.only in (None, "tests") and (build / "ntp_sim_client_only").exists():
+    if do_tests and not missing:
         status |= same_output(build / "ntp_sim", build / "ntp_sim_client_only")
-    print("\nALL PASSED" if status == 0 else "\nFAILED")
-    return 0 if status == 0 else 1
+    return finish(status, missing, selected)
 
 
 if __name__ == "__main__":

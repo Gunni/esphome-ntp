@@ -17,8 +17,11 @@ These need CMake and a C++17 compiler (g++ or clang++). They need no network and
                                                 # tests also run IPv4-only and IPv6-only)
     build/default/dual/ntp_sim --seed 12        # the same scenarios with another seed
 
-The build goes to `build/`, which git ignores. The exit status is non-zero when a unit test or a simulator
-target fails.
+The build goes to `build/`, which git ignores. The programs are removed before the build, so a run never uses a
+stale one. The exit status is non-zero when a unit test or a simulator target fails, when a program was not
+built, and when `--test-filter` selects no case in any program of a run of the unit tests. The output of a unit
+program goes through a pipe, which `tests/run.py` reads to count the cases. The program buffers it, so after a
+crash the `ok` lines of the cases that ran before it may not be shown; run the program by hand to see them.
 
 Outside the sanitizers, the build also checks that every stack frame of the plain C++ stays under 2 KB, once
 more at `-O0` (see `tests/CMakeLists.txt`). On a device this code runs on ESPHome's loop task, which has 8 KB of
