@@ -19,7 +19,9 @@ Runs, and fails if any of them fails:
     tests/core/, with its limits per directory (complexity.py's LIMITS; --report-only turns them off);
   - the licence self-check (tests/licence_check.py): fails when the hits in our files differ from the accepted ones;
   - the compile matrix check (tests/matrix_check.py): every compile test is in the workflow matrix and the reverse
-    (tests/matrix_check_test.py checks that check).
+    (tests/matrix_check_test.py checks that check);
+  - the ESPHome version check (tests/version_check.py): fails when the places that name an ESPHome version, or the
+    lint tool pins, disagree with each other or with the ESPHome checkout (tests/version_check_test.py tests it).
 
 The components are checked in a scratch copy of the ESPHome tree, under esphome/components/<name>/, where a
 pull request would put them, so ESPHome's settings apply to them exactly as to ESPHome's code. The checkout
@@ -43,6 +45,7 @@ import complexity
 import licence_check
 import matrix_check
 import thread_safety_device
+import version_check
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -238,6 +241,14 @@ def main() -> int:
         run(
             "compile matrix check (unit)",
             [sys.executable, "tests/matrix_check_test.py"],
+            ROOT,
+        )
+    )
+    results.append(version_check.report(esphome=esphome))
+    results.append(
+        run(
+            "ESPHome version check (unit)",
+            [sys.executable, "tests/version_check_test.py"],
             ROOT,
         )
     )

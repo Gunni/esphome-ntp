@@ -138,12 +138,28 @@ the check fails when the hits differ from that list, so a new hit needs a person
 it only reports.
 This is release gate 4.
 
-Last, it runs the compile matrix check, `tests/matrix_check.py`, which you can also run alone. It fails when a file
+Then it runs the compile matrix check, `tests/matrix_check.py`, which you can also run alone. It fails when a file
 `tests/components/<component>/test[-variant].<platform>.yaml` is selected by no entry of the compile matrix in
 `.github/workflows/tests.yml`, when a test file is not named like that or has a platform that
 `tests/components/build.py` does not know, and when a matrix entry selects no test file or names a component or a
 platform for which it selects none. Its self-test, `tests/matrix_check_test.py`, runs it on fixtures for each of these
 cases and for a clean tree, and `tests/lint.py` runs the self-test too.
+
+Last, it runs the ESPHome version check, `tests/version_check.py`, which you can also run alone (add
+`--esphome <checkout>` to compare with an ESPHome source checkout, as `tests/lint.py` does). Two kinds of version
+are named in the tree. The tested release (`tests/requirements.txt`, `ESPHOME_REF` of the workflow, the header of
+`tests/requirements-lint.txt`, the clone commands here and in `tests/lint.py`, the README of the ntp component, and
+`__version__` of the checkout) must be the same everywhere, compared as year.month.patch. The series (year.month)
+that `.clang-format`, `tests/components/build.py`, the README of the ntp component and `docs/dev/design.md` name must
+be the first two numbers of it. The minimum release (`MIN_ESPHOME`, the message the README quotes, the message
+`tests/components/config_checks.py` expects) must be the same everywhere too, and the short form in the README
+(year.month) must be its first two numbers. The minimum may be older than the tested release, never newer, and
+`OLD_ESPHOME` in `tests/components/config_checks.py`, the release that file runs to see the refusal, must be older
+than the minimum. With a checkout, the pins of `clang-format`, `ruff` and `pylint` in `tests/requirements-lint.txt`
+must be the pins in its `requirements_test.txt` and `requirements_dev.txt`. A version with a suffix, such as
+`2026.12.1b1`, is not accepted. Every match in a file is compared, and a place with no match is an error. The
+message names the place and the precision it compared at. The mentions of 2026.12 in `TODO.md` are not checked.
+`tests/version_check_test.py` checks the check on fixtures, and `tests/lint.py` runs it.
 
 ## Against a real chrony
 
