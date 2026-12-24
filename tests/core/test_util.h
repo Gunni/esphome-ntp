@@ -13,7 +13,12 @@ using namespace esphome::ntp::core;
 
 class TestRng final : public RandomSource {
  public:
-  explicit TestRng(uint64_t seed = 0x9E3779B97F4A7C15ULL) : s_(seed | 1) {}
+  // The seed goes through a SplitMix64 step first: small seeds then start with well mixed state bits, and
+  // different seeds give different streams.
+  explicit TestRng(uint64_t seed = 0x9E3779B97F4A7C15ULL) : s_(mix(seed)) {
+    if (this->s_ == 0)
+      this->s_ = 0x9E3779B97F4A7C15ULL;  // xorshift never leaves the all-zero state
+  }
   uint32_t next_u32() override {
     this->s_ ^= this->s_ << 13;
     this->s_ ^= this->s_ >> 7;
@@ -28,6 +33,12 @@ class TestRng final : public RandomSource {
   }
 
  private:
+  static uint64_t mix(uint64_t x) {
+    uint64_t z = x + 0x9E3779B97F4A7C15ULL;
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+    return z ^ (z >> 31);
+  }
   uint64_t s_;
 };
 
