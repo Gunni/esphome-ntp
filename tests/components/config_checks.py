@@ -560,6 +560,21 @@ CASES: list[tuple[str, str, str | None, str | None]] = [
         "at most 4 reference clocks on one ntp client",
         None,
     ),
+    # ntp_info and ntp_server: a server listed twice under sources, and ntp_server without a source.
+    (
+        "info-server-twice",
+        NTP + "    servers: [192.0.2.1]\n\n"
+        "sensor:\n  - platform: ntp_info\n    sources:\n      - server: 0\n        offset: {name: Offset}\n"
+        "      - server: 0\n        offset: {name: Offset 2}\n",
+        "each server may be listed once",
+        None,
+    ),
+    (
+        "server-no-source",
+        "ntp_server:\n  port: 123\n",
+        "give at least one of gps_pps_id, ntp_id, local_stratum",
+        None,
+    ),
 ]
 
 
