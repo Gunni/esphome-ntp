@@ -118,17 +118,36 @@ TEST_CASE("refclock: a new generation drops everything learned; a shift moves it
   const ModelSnapshot m = model_at_utc0();
   int64_t epoch = 0;
   bool epoch_set = false;
-  for (int64_t t = 0; t <= 64 * S; t += S) {
+  for (int64_t t = 0; t <= 75 * S; t += S) {
     clock.second(t);
     rc.tick(t, m, epoch, epoch_set, 1.0);
   }
   CHECK(rc.statistics().size() >= 4);
-  clock.second(65 * S, 1e6, 1);  // relabelled: a second later
-  rc.tick(65 * S, m, epoch, epoch_set, 1.0);
+  // Relabelled a second later, with the old samples of the open poll in the filter: both are dropped.
+  clock.second(76 * S, 1e6, 1);
+  rc.tick(76 * S, m, epoch, epoch_set, 1.0);
   CHECK(rc.statistics().size() == 0);
+  for (int64_t t = 77 * S; t <= 121 * S; t += S) {
+    clock.second(t, 1e6, 1);
+    rc.tick(t, m, epoch, epoch_set, 1.0);
+    if (t == 80 * S)
+      CHECK_NEAR(rc.last_filtered().y_us, 1e6, 1e-6);  // the first poll of the new generation: none of the old
+  }
+  CHECK(rc.statistics().size() == 3);
+  const int64_t raw = 121 * S;
+  const double predicted = rc.statistics().regression().predict(raw);
   const double y = rc.last_filtered().y_us;
   rc.shift(-1e6);
   CHECK_NEAR(rc.last_filtered().y_us, y - 1e6, 0.0);
+  CHECK_NEAR(rc.statistics().regression().predict(raw), predicted - 1e6, 1e-6);
+  // The samples held for the next poll moved too: with new ones at the shifted label, the poll sees one offset.
+  for (int64_t t = 122 * S; t <= 128 * S; t += S) {
+    clock.second(t, 0.0, 1);
+    rc.tick(t, m, epoch, epoch_set, 1.0);
+  }
+  CHECK_NEAR(rc.last_filtered().y_us, 0.0, 1e-6);
+  // The fitted line moved with it, not only its offset: every sample sits at 0 now, so the line predicts 0.
+  CHECK_NEAR(rc.statistics().regression().predict(128 * S), 0.0, 1e-3);
 }
 
 TEST_CASE("refclock: after a relabel the samples of the new generation are kept") {

@@ -163,4 +163,12 @@ TEST_CASE("poll: offline clears the history and is never due; online again: due 
   CHECK(p.reach() == 0 && p.reach_size() == 1 && p.unreach_run() == 1 && !p.outstanding());
   p.set_online(true, 2000 * S);
   CHECK(p.due(2000 * S) && p.in_burst());
+  // Online again before the old poll time (2 s after the first request): due now all the same.
+  Poller q;
+  q.start(config(), 0);
+  q.on_send(0, rng);
+  q.on_reply(true);
+  q.set_online(false, S / 2);
+  q.set_online(true, S);
+  CHECK(q.next_poll() == S && q.due(S) && q.in_burst());
 }

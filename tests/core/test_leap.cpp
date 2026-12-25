@@ -123,7 +123,13 @@ TEST_CASE("leap: an inserted second is announced, applied at the end of the day,
   CHECK(st.leap == LEAP_INSERT && st.leap_armed);
   CHECK(std::llabs(core.leap_raw() - 300 * S) < 100);  // the end of the UTC day, on the raw clock
   CHECK(b.leaps == 0 && b.steps == 1);
-  b.run(200 * S, 299990000);
+  b.run(200 * S, 290 * S);
+  // A second source starts 10 s before the leap: its burst of requests, 2 s apart, runs into the guard time.
+  b.li[1] = LEAP_INSERT;
+  core.add_source(SourceConfig{}, 290 * S);
+  b.run(290 * S, 299990000);
+  // At 290, 292 and 294 s. The fourth, due at 296 s, waits for the end of the guard time.
+  CHECK(core.source(1).sent() == 3);
   CHECK(b.leaps == 0);
   const uint32_t gen = core.published().load().generation;
   const int updates = core.discipline().updates();
@@ -152,6 +158,7 @@ TEST_CASE("leap: an inserted second is announced, applied at the end of the day,
   for (int64_t r : b.requests)
     CHECK(std::llabs(r - 300 * S) >= 5 * S - 20000);
   CHECK(core.source(0).received() == core.source(0).sent());
+  CHECK(core.source(1).received() == core.source(1).sent());
 }
 
 TEST_CASE("leap: a deleted second skips 23:59:59") {

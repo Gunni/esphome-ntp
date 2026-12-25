@@ -125,6 +125,11 @@ TEST_CASE("discipline: the error bound grows at skew + residual + omega from the
   CHECK_NEAR(m.err0_us, 500.0, 0.0);
   CHECK_NEAR(m.err_rate, (d.freq_skew_ppm() + std::fabs(d.residual_freq()) * 1e6 + 1.0) * 1e-6, 1e-15);
   CHECK_NEAR(m.error_us(1000 * S), 500.0 + m.err_rate * 1e9, 1e-6);
+  // A later update with another frequency: the residual is not 0 and adds to the rate.
+  d.update(1000 * S, estimate(0.0, 8e-6, 0.5));
+  CHECK(std::fabs(d.residual_freq()) > 5e-7);
+  CHECK_NEAR(m.err0_us, 500.0, 0.0);
+  CHECK_NEAR(m.err_rate, (d.freq_skew_ppm() + std::fabs(d.residual_freq()) * 1e6 + 1.0) * 1e-6, 1e-15);
 }
 
 TEST_CASE("discipline: corrections over X are refused after X_start, and the X_ign+1-th starts over") {
