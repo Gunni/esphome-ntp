@@ -1,5 +1,5 @@
 {
- "commit": "8e4b1b5b62b42651f70abfcf7c7efb014745b93e",
+ "commit": "v0.2.0",
  "chrony": {
   "defaults": 173.388,
   "largetimeoffset-": 174.211,
