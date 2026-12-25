@@ -185,6 +185,19 @@ def main() -> int:
             ["pylint is not pinned in both"],
         ),
     ]
+    # The places that no case above changes. Each is reported when the version in it is gone.
+    for path, old, what in (
+        ("tests/requirements.txt", TESTED, "the esphome pin"),
+        (".github/workflows/tests.yml", TESTED, "ESPHOME_REF"),
+        ("tests/requirements-lint.txt", TESTED, "the pins header"),
+        ("components/ntp/README.md", f"tested with {TESTED}", "the tested release"),
+        ("components/ntp/README.md", "2026.12's", "the series of the default"),
+        ("tests/components/build.py", "2026.12", "the series of the base files"),
+        ("components/ntp/README.md", f"version {MINIMUM}", "the quoted message"),
+        ("tests/components/config_checks.py", MINIMUM, "the expected message"),
+    ):
+        want = [f"{path}: {what} not found"]
+        cases.append((f"{path}: {what} gone", {path: (old, "none")}, None, want))
     bad = 0
     for what, changes, esphome, want in cases:
         errors = run_case(changes, esphome)
