@@ -4,7 +4,8 @@
   python3 tests/run.py              unit tests + simulator (release-ish build)
   python3 tests/run.py --sanitize address   the same under ASan + UBSan
   python3 tests/run.py --sanitize thread    the same under TSan (data races, memory orders)
-  python3 tests/run.py --only tests|sim     unit tests (core, gps_pps, ntp_server, ntp_info, transport) or the simulator
+  python3 tests/run.py --only tests|sim     unit tests (core in two forms, gps_pps, ntp_server, ntp_info,
+                                            transports, flash hook) or the simulator
   python3 tests/run.py --sim-args "--scenario wifi_1 --verbose"
   python3 tests/run.py --families dual   only the dual-stack build (default: dual, then the core
                                          tests again IPv4-only and IPv6-only). The dual build runs the core
@@ -52,9 +53,11 @@ def run(cmd: list[str]) -> int:
 
 
 def run_unit(cmd: list[str]) -> tuple[int, int]:
-    """Run a unit test program: its exit status and the number of cases it ran."""
+    """Run a unit test program: its exit status and the number of cases it ran. A program that ends with status 0
+    before its summary line did not run all its cases: status 1."""
     print("+", shlex.join(cmd), flush=True)
     selected = 0
+    summary = False
     with subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True) as proc:
         assert proc.stdout is not None
         for line in proc.stdout:
@@ -62,6 +65,10 @@ def run_unit(cmd: list[str]) -> tuple[int, int]:
             found = re.match(r"(\d+) test cases", line)
             if found:
                 selected += int(found.group(1))
+                summary = True
+    if proc.returncode == 0 and not summary:
+        print(f"FAILED: {Path(cmd[0]).name} ended without its summary line")
+        return 1, selected
     return proc.returncode, selected
 
 
@@ -158,6 +165,8 @@ def main() -> int:
         help="address families to build: dual (everything), v4 / v6 (core tests only), or all three",
     )
     args = ap.parse_args()
+    if args.only == "sim" and args.families in ("v4", "v6"):
+        ap.error("the simulator needs --families dual")
     if args.sanitize == "address":
         # A finding aborts the program (-fno-sanitize-recover=undefined); the trace says where it comes from.
         os.environ.setdefault("UBSAN_OPTIONS", "print_stacktrace=1")
@@ -212,6 +221,9 @@ def main() -> int:
             != 0
         ):
             return finish(1, [], selected)
+        if not (build / "core_tests").exists():
+            missing.append(f"core_tests ({families})")
+            continue
         cmd = [str(build / "core_tests")]
         if args.test_filter:
             cmd.append(args.test_filter)
@@ -226,7 +238,7 @@ def main() -> int:
         return finish(1, [], selected)
 
     wanted = (UNIT_PROGRAMS + SIM_PROGRAMS) if do_tests else SIM_PROGRAMS[:1]
-    missing = [name for name in wanted + checks if not (build / name).exists()]
+    missing += [name for name in wanted + checks if not (build / name).exists()]
     if checks and checks[0] not in missing:
         status |= ubsan_must_fail(build / checks[0])
     if do_tests:
