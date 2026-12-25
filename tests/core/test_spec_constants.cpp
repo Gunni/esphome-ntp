@@ -650,9 +650,9 @@ TEST_CASE("spec constants: a slew lasts at least 1 s (SPEC 6.4)") {
 
 namespace {
 // n samples 16 s apart whose offsets lean with the delay by k, as in the estimator tests.
-Regression leaning(int n, double k, double spread_us) {
+Regression leaning(int n, double k, double spread_us, uint64_t seed = 11) {
   Regression r;
-  test_util::TestRng rng(11);
+  test_util::TestRng rng(seed);
   for (int i = 0; i < n; i++) {
     const double delay = 200.0 - spread_us * std::log((double(rng.next_u32()) + 1.0) / 4294967297.0);
     r.add(int64_t(i) * 16 * S, k * (delay - 200.0), delay / 2.0 + 5.0, delay);
@@ -666,7 +666,8 @@ TEST_CASE("spec constants: the asymmetry is held to +-0.5 and needs 4 samples (S
   SPEC("3.3a (k at most +0.5)", 0.5, leaning(48, 0.9, 150.0).asymmetry());
   SPEC("3.3a (k at least -0.5)", -0.5, leaning(48, -0.9, 150.0).asymmetry());
   // Delays 30 ms apart, so that one degree of freedom is enough for a significant lean.
-  SPEC("3.3a (3 samples: no k)", 0.0, leaning(3, 0.4, 30000.0).asymmetry());
+  for (uint64_t seed = 1; seed <= 20; seed++)
+    SPEC("3.3a (3 samples: no k)", 0.0, leaning(3, 0.4, 30000.0, seed).asymmetry());
   SPEC_NEAR("3.3a (4 samples: k is used)", 0.4, leaning(4, 0.4, 30000.0).asymmetry(), 0.05);
 }
 

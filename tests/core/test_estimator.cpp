@@ -230,8 +230,10 @@ TEST_CASE("estimator: clearing the regression drops the asymmetry (SPEC 3.3a)") 
 }
 
 TEST_CASE("estimator: the asymmetry needs 4 samples, 3 are not enough (SPEC 3.3a)") {
-  // Delays 30 ms apart, so that one degree of freedom is enough for a significant lean.
-  CHECK(leaning(3, 0.4, 0.0, 11, 30000.0).asymmetry() == 0.0);
+  // Delays 30 ms apart, so that one degree of freedom is enough for a significant lean. With 3 samples nothing is left
+  // to judge the lean by, and what a fit would make of it depends on the rounding, so 20 sets of delays are tried.
+  for (uint64_t seed = 1; seed <= 20; seed++)
+    CHECK(leaning(3, 0.4, 0.0, seed, 30000.0).asymmetry() == 0.0);
   CHECK_NEAR(leaning(4, 0.4, 0.0, 11, 30000.0).asymmetry(), 0.4, 0.05);
 }
 
@@ -306,19 +308,22 @@ TEST_CASE("estimator: capacity, look-back, expiry and the best sample (SPEC 3.1,
 
 TEST_CASE("estimator: a leap second moves the look-back samples of the runs test too (SPEC 3.1, 6.6)") {
   BasicRegression<64> a, b;
-  test_util::TestRng rng(4);
-  a.set_capacity(8);
-  b.set_capacity(8);
-  for (int k = 0; k < 40; k++) {
-    const double shifted = k >= 20 ? -1e6 : 0.0, y = 5.0 * rng.normal();
-    if (k == 20)
+  test_util::TestRng rng(2);
+  a.set_capacity(32);
+  b.set_capacity(32);
+  for (int k = 0; k < 100; k++) {
+    const double shifted = k >= 50 ? -1e6 : 0.0, y = 5.0 * rng.normal();
+    if (k == 50) {
+      CHECK(a.runs_drops() == 0);
       b.shift(-1e6);
+    }
     a.add(int64_t(k) * 16 * S, y, 100.0);
     a.fit(0.0, 1.0, 6);
     b.add(int64_t(k) * 16 * S, y + shifted, 100.0);
     b.fit(0.0, 1.0, 6);
     CHECK(a.runs_drops() == b.runs_drops() && a.size() == b.size());
   }
+  CHECK(a.runs_drops() > 0);  // the runs test did cut the window after the leap second
 }
 
 TEST_CASE("estimator: a source's estimate and its selectability (SPEC 3.6, 3.7)") {
