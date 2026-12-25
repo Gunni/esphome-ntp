@@ -78,7 +78,7 @@ def find_tests(
     tests as (component, variant, platform, path), and the files that are no test build.py can run, because the name
     does not fit TEST_RE or the platform is not in BASES. common*.yaml holds shared config and is in neither."""
     tests, unknown = [], []
-    for path in sorted(tests_dir.glob("*/*.yaml")):
+    for path in sorted([*tests_dir.glob("*/*.yaml"), *tests_dir.glob("*/*.yml")]):
         component = path.parent.name
         if path.name.startswith("common") or (
             components and component not in components
