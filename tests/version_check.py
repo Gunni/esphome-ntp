@@ -20,7 +20,7 @@ The minimum must not be newer than the tested release, and the old release that 
 be older than the minimum. With --esphome, the pins of clang-format, ruff and pylint in
 tests/requirements-lint.txt must be the pins in requirements_test.txt and requirements_dev.txt of that checkout.
 A pattern must match at least once in its file, and every match is compared. A version followed by a suffix
-(2026.12.1b1) matches nothing, so it is reported as not found.
+(2026.12.1b1 or 2026.12.1-dev) matches nothing, so it is reported as not found.
 Exits 1 and says which place disagrees, and at which precision it compared.
 """
 
@@ -36,7 +36,7 @@ ROOT = Path(__file__).resolve().parent.parent
 Version = tuple[int, ...]
 Found = list[tuple[str, Version]]
 
-END = r"(?!\w|\.\d)"  # the version ends here: no suffix, no further number
+END = r"(?!-?\w|\.\d)"  # the version ends here: no suffix, no further number
 FULL = rf"(\d{{4}}\.\d{{1,2}}\.\d+){END}"
 SERIES = rf"(\d{{4}}\.\d{{1,2}}){END}"
 

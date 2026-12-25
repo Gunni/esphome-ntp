@@ -90,6 +90,12 @@ def main() -> int:
             ["docs/dev/testing.md: the clone command not found"],
         ),
         (
+            "tested release with the suffix -dev",
+            {"docs/dev/testing.md": (TESTED, TESTED + "-dev")},
+            None,
+            ["docs/dev/testing.md: the clone command not found"],
+        ),
+        (
             "second match differs",
             {
                 "docs/dev/testing.md": (
