@@ -14,6 +14,7 @@ import sys
 
 from chrony_test import first_synced_at, log_tail_report, seconds_text, sync_failure
 from hostlib import EXIT_CODE, FAIL, MOVED, PASS, course_deviation, verdict
+from server_test import RELAY_LIMIT, judge_offset
 
 OFFSET = ["raw offset 500.00 ms"]
 ERROR_US = 500000.0
@@ -32,6 +33,20 @@ def trace(ppm: float, step_us: float = 0.0, wobble_us: float = 0.0) -> float:
         )
         samples.append((t, d))
     return course_deviation(samples)
+
+
+def offset_failures(
+    samples: list[tuple[float, float]],
+    lost: int = 0,
+    limit: float | None = None,
+    kod: bool = False,
+) -> int:
+    """The number of failures judge_offset reports for (offset, round trip) samples in ms."""
+    reply = bytes([0x24, 0 if kod else 3]) + bytes(10) + (b"RATE" if kod else b"LOCL")
+    failures: list[str] = []
+    given = [(reply, offset / 1e3, delay / 1e3) for offset, delay in samples]
+    judge_offset("raw", given, lost, failures, limit)
+    return len(failures)
 
 
 def main() -> int:
@@ -106,6 +121,21 @@ def main() -> int:
     for what, got, want in sync_cases:
         bad += got != want
         print(f"  {what}: {got!r} {'ok' if got == want else 'WRONG'}")
+    offset_cases = [
+        ("offset of half the round trip", offset_failures([(0.40, 0.8)]), 0),
+        ("offset above half the round trip", offset_failures([(0.42, 0.8)]), 1),
+        ("negative offset above half", offset_failures([(-0.42, 0.8)]), 1),
+        ("only the shortest round trip counts", offset_failures([(5, 8), (0, 0.8)]), 0),
+        ("round trip over 9 ms", offset_failures([(0, 9.5)]), 1),
+        ("a request without a reply", offset_failures([(0, 2)], lost=1), 1),
+        ("no reply at all", offset_failures([], lost=1), 1),
+        ("a KoD reply", offset_failures([(0, 0.8)], kod=True), 1),
+        ("relay under its limit", offset_failures([(4.9, 0.8)], limit=RELAY_LIMIT), 0),
+        ("relay over its limit", offset_failures([(5.1, 0.8)], limit=RELAY_LIMIT), 1),
+    ]
+    for what, got, want in offset_cases:
+        bad += got != want
+        print(f"  {what}: {got} failure(s) {'ok' if got == want else 'WRONG'}")
     bad += not (steady_ppm < 100 and wobble < 1000 < step)
     print("PASS" if not bad else f"FAIL: {bad} wrong")
     return 1 if bad else 0
