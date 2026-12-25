@@ -1448,6 +1448,20 @@ TEST_CASE("glue: the frequency is saved after 1 h synchronised, with the sign of
   CHECK(again.skew_ppm() < 5.0);
 }
 
+TEST_CASE("glue: a frequency read at boot is written again only when it has moved by 0.5 ppm") {
+  auto record_after = [](float stored) {
+    clear_drift();
+    put_drift(stored, 0.5f);
+    SavingBench b;
+    b.run_drifting(g_raw, 4000, 5.0);  // synchronised for over an hour, at 5 ppm
+    DriftRecord d{};
+    REQUIRE(get_drift(&d));
+    return d.freq_ppm;
+  };
+  CHECK(record_after(5.2f) == 5.2f);
+  CHECK(std::fabs(record_after(7.0f) - 5.0f) < 0.5f);
+}
+
 TEST_CASE("glue: nothing is saved with save_frequency off") {
   clear_drift();
   Bench b;
