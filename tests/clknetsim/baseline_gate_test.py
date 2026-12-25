@@ -38,12 +38,25 @@ def run(p95: float | None, ours: float | None, chronyd: float) -> dict:
     }
 
 
-def verdict(p95s: list, ours: list, chronyd: float = 176.0) -> bool:
-    """report() on one scenario with the given p95 and requests per hour of ours, per seed."""
-    runs = [run(p, o, chronyd) for p, o in zip(p95s, ours, strict=True)]
-    base = {"chrony": {}, "sim": {"eth_3": 100.0}, "ntp_sim": {}}
+def passes(base: dict, runs: list[dict], sims: dict) -> bool:
+    """The verdict of report() on given numbers."""
     with contextlib.redirect_stdout(io.StringIO()):
-        return bg.report("base", "tip", base, (runs, {}), set(), SEEDS)
+        return bg.report("base", "tip", base, (runs, sims), set(), SEEDS)
+
+
+def verdict(p95s: list, ours: list, chronyd: float | list = 176.0) -> bool:
+    """report() on one scenario with the given p95 and requests per hour of ours and of chronyd, per seed."""
+    each = chronyd if isinstance(chronyd, list) else [chronyd] * len(ours)
+    runs = [run(*numbers) for numbers in zip(p95s, ours, each, strict=True)]
+    base = {"chrony": {}, "sim": {"eth_3": 100.0}, "ntp_sim": {}}
+    return passes(base, runs, {})
+
+
+def set_verdict(base: dict, sim: dict, model_p95: float = 40.0) -> bool:
+    """report() with the scenarios sim on every seed and one ntp_sim scenario, whose base is 40."""
+    runs = [{"chronyd": "chronyd version", "chrony": {}, "sim": sim}] * len(SEEDS)
+    numbers = {"chrony": {}, "sim": base, "ntp_sim": {"eth_1": 40.0}}
+    return passes(numbers, runs, {"eth_1": {"p95": model_p95}})
 
 
 def main() -> int:
@@ -79,6 +92,67 @@ def main() -> int:
     bad = 0
     for what, p95s, ours, want in cases:
         got = verdict(p95s, ours)
+        bad += got != want
+        shown, check = "PASS" if got else "FAIL", "ok" if got == want else "WRONG"
+        print(f"  {what}: {shown} {check}")
+    one = run(100, 175, 176.0)["sim"]["eth_3"]
+    slow = run(160, 175, 176.0)["sim"]["eth_3"]
+    no_ours = {"chronyd": one["chronyd"]}
+    nothing = {"chrony": {}, "sim": {}, "ntp_sim": {}}
+    model = {"eth_1": 40.0}
+    both = {"eth_1": 100.0, "eth_3": 100.0}
+    set_cases = [
+        ("the same scenarios", set_verdict({"eth_3": 100.0}, {"eth_3": one}), True),
+        ("a scenario only in the base", set_verdict(both, {"eth_3": one}), False),
+        (
+            "a scenario only at the tip",
+            set_verdict({"eth_3": 100.0}, {"eth_1": one, "eth_3": one}),
+            False,
+        ),
+        (
+            "no numbers of ours",
+            set_verdict({"eth_3": 100.0}, {"eth_3": no_ours}),
+            False,
+        ),
+        (
+            "a scenario that is not ported",
+            set_verdict(
+                {"eth_3": 100.0},
+                {"eth_3": one, "eth_1": {**no_ours, "not_ported": "x"}},
+            ),
+            True,
+        ),
+        (
+            "ntp_sim over 1.5x",
+            set_verdict({"eth_3": 100.0}, {"eth_3": one}, 61.0),
+            False,
+        ),
+        (
+            "a scenario of chrony over 1.5x",
+            passes(
+                {**nothing, "chrony": {"defaults": 100.0}},
+                [{**nothing, "chrony": {"defaults": slow}}] * len(SEEDS),
+                {},
+            ),
+            False,
+        ),
+        (
+            "ntp_sim scenario only in the base",
+            passes({**nothing, "ntp_sim": model}, [nothing] * len(SEEDS), {}),
+            False,
+        ),
+        (
+            "ntp_sim scenario only at the tip",
+            passes(nothing, [nothing] * len(SEEDS), {"eth_1": {"p95": 40.0}}),
+            False,
+        ),
+        (
+            "the mean of chronyd counts, not one seed",
+            verdict([100] * 4, [184] * 4, [160, 180, 180, 184]),
+            True,
+        ),
+    ]
+    for what, got, want in set_cases:
         bad += got != want
         shown, check = "PASS" if got else "FAIL", "ok" if got == want else "WRONG"
         print(f"  {what}: {shown} {check}")
