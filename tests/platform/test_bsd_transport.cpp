@@ -242,6 +242,39 @@ TEST_CASE("bsd: a reply comes back with its slot, the sender and a stamp between
   });
 }
 
+#ifdef __linux__
+TEST_CASE("bsd: the stamp of a reply is the time of its arrival, not that of the read") {
+  Peer server;
+  with_free_ports(1, [&](const std::vector<uint16_t> &ports) {
+    ListRng rng({ports[0]});
+    auto t = make(&rng);
+    REQUIRE(t->open());
+    const uint8_t req[48] = {};
+    int64_t t1 = 0;
+    if (!t->send(0, server.endpoint(), req, sizeof(req), &t1) || t->local_port(0) != ports[0])
+      return false;
+    uint8_t got[96];
+    uint16_t from = 0;
+    REQUIRE(server.receive(got, sizeof(got), &from) == 48);
+    // The kernel turns its receive stamps on up to about 1 ms after the first socket asks for them. A packet that comes
+    // before that gets the time of the read, so the server answers until a reply has the time of its arrival.
+    bool stamped = false;
+    for (int i = 0; i < 1000 && !stamped; i++) {
+      server.reply(from, req, sizeof(req));
+      const int64_t replied = raw_now_us();
+      while (raw_now_us() < replied + 1000) {  // the reply waits in the socket for this long
+      }
+      const int64_t read_from = raw_now_us();
+      RxPacket p;
+      REQUIRE(wait_receive(*t, &p));
+      stamped = p.raw_rx < read_from;
+    }
+    CHECK(stamped);
+    return true;
+  });
+}
+#endif
+
 TEST_CASE("bsd: a reply longer than the receive buffer is cut to the size of the buffer") {
   Peer server;
   with_free_ports(1, [&](const std::vector<uint16_t> &ports) {
@@ -301,6 +334,10 @@ TEST_CASE("bsd: release closes the socket; the next send takes a new port") {
       return false;
     t->release(2);
     CHECK(t->local_port(2) == 0);
+    const int fd = bind_probe(ports[0]);  // only a closed socket gives the port back
+    if (fd < 0)
+      return false;
+    ::close(fd);
     return t->send(2, server.endpoint(), req, sizeof(req), &t1) && t->local_port(2) == ports[1];
   });
 }

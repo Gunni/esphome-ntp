@@ -120,6 +120,10 @@ TEST_CASE("flash_ops: no chip, or a chip without start and end: nothing is insta
   esp_flash_default_chip = &chip;
   watch_flash_ops();
   CHECK(chip.os_func == &half);
+  half = {};
+  half.end = driver_end;
+  watch_flash_ops();
+  CHECK(chip.os_func == &half);
   esp_flash_t bare{nullptr, nullptr};
   esp_flash_default_chip = &bare;
   watch_flash_ops();
@@ -200,7 +204,9 @@ TEST_CASE("flash_ops: a start error of the driver is passed on, and the driver e
 // Three tasks write (one at a time, as the driver does), one reads without waiting. Every time handed out has the
 // same value in both 32-bit halves (a step of 2^32 + 1), so a read that mixes two writes shows. A read is either
 // "one is ending now" or such a time, and times never go back. The writers go on until the reader has met the
-// marker of a write in progress several times, so the reads overlap writes in every run that passes.
+// marker of a write in progress several times, so the reads overlap writes in every run that passes. It reads two
+// million times as well, or for 20 s on a slow machine: a write between the first and the last load of one read is
+// rare.
 TEST_CASE("flash_ops: reads during writes from three tasks see a whole time or the ending-now marker") {
   install();
   g_now = 0;
@@ -213,8 +219,10 @@ TEST_CASE("flash_ops: reads during writes from three tasks see a whole time or t
   std::thread reader([&] {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
     int64_t last = INT64_MIN;
-    while (overlapped < 10 && std::chrono::steady_clock::now() < deadline) {
+    int reads = 0;
+    while ((overlapped < 10 || reads < 2000000) && std::chrono::steady_clock::now() < deadline) {
       const int64_t t = last_flash_op_end_us();
+      reads++;
       if (t == INT64_MAX) {
         overlapped++;
         continue;
