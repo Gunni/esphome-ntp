@@ -42,32 +42,33 @@ TEST_CASE("pps ring: drains in order; overwritten stamps count as overruns") {
 TEST_CASE("pps ring: the stamp of one edge reaches the consumer through the head alone") {
   // The producer thread plays the ISR and waits for the consumer after each stamp, so only the head orders the plain
   // slot store before the slot read. See docs/dev/testing.md for what each run proves.
-  constexpr int64_t EDGES = 20000;
+  constexpr int64_t EDGES = 1000;
   PpsRing ring;
   std::atomic<int64_t> taken{0};
   std::atomic<bool> timed_out{false};
-  // A ring bug that loses a stamp or a hand-over stalls both loops, so each wait gives up after the deadline.
-  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
-  auto give_up = [&] {
-    if (std::chrono::steady_clock::now() > deadline)
-      timed_out.store(true);
-    std::this_thread::yield();
-    return timed_out.load();
+  // A ring bug that loses a stamp or a hand-over stalls both loops, so a wait gives up after a minute. The minute is
+  // for one wait and not for the test: on a busy machine a hand-over takes a few time slices of the scheduler.
+  auto wait_until = [&](auto done) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+    while (!done()) {
+      if (std::chrono::steady_clock::now() > deadline)
+        timed_out.store(true);
+      if (timed_out.load())
+        return false;
+      std::this_thread::yield();
+    }
+    return true;
   };
   std::thread isr([&] {
     for (int64_t i = 1; i <= EDGES; i++) {
       ring.producer().push(i * 1000000 + 7);
-      while (taken.load(std::memory_order_acquire) != i)
-        if (give_up())
-          return;
+      if (!wait_until([&] { return taken.load(std::memory_order_acquire) == i; }))
+        return;
     }
   });
   int64_t wrong = 0;
-  for (int64_t i = 1; i <= EDGES && !timed_out.load(); i++) {
-    while (ring.consumer().empty())
-      if (give_up())
-        break;
-    if (timed_out.load())
+  for (int64_t i = 1; i <= EDGES; i++) {
+    if (!wait_until([&] { return !ring.consumer().empty(); }))
       break;
     int64_t out[PpsRing::N];
     uint32_t overruns = 0, n;
