@@ -44,6 +44,13 @@ def main() -> int:
             ["tests/components/ntp/test.bogus.yaml: not a test of a known platform"],
         ),
         (
+            "test file with a misspelt name, next to shared config",
+            ["ntp/test.esp32-idf.yaml", "ntp/tset.host.yaml", "ntp/common-extra.yaml"],
+            FLOW,
+            HEAD,
+            ["tests/components/ntp/tset.host.yaml: not a test of a known platform"],
+        ),
+        (
             "test file selected by no entry",
             both,
             FLOW,
@@ -120,6 +127,16 @@ def main() -> int:
         print(f"  {what}: {len(errors)} error(s) {'ok' if ok else 'WRONG'}")
         if not ok:
             print(f"    wanted {want}, got {errors}")
+    # build.py -c ntp reads the folder of ntp only, so a misnamed file of another component does not stop it.
+    with tempfile.TemporaryDirectory() as tmp:
+        for rel in ("ntp/test.host.yaml", "ntp_info/tset.host.yaml"):
+            path = Path(tmp) / rel
+            path.parent.mkdir()
+            path.write_text("{}\n", encoding="utf-8")
+        found, unknown = matrix_check.build.find_tests(Path(tmp), ["ntp"])
+    ok = [t[0] for t in found] == ["ntp"] and not unknown
+    bad += not ok
+    print(f"  one component selected: {'ok' if ok else 'WRONG'}")
     print("PASS" if not bad else f"FAIL: {bad} wrong")
     return 1 if bad else 0
 
