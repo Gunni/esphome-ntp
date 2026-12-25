@@ -45,6 +45,10 @@ TEST_CASE("spike: half the extra delay against 10 sd plus the age at skew + omeg
   // Just inside and just outside the allowance, with the offset the line predicts.
   CHECK(!e.is_spike(sample(raw, r.predict(raw), base + 2.0 * allow * 0.95), 1.0));
   CHECK(e.is_spike(sample(raw, r.predict(raw), base + 2.0 * allow * 1.05), 1.0));
+  // At the time of the newest sample the age term is 0 and the allowance is the 10 sd alone.
+  const int64_t newest = r.newest_raw();
+  CHECK(!e.is_spike(sample(newest, r.predict(newest), base + 2.0 * 10.0 * r.sd_us() * 0.95), 1.0));
+  CHECK(e.is_spike(sample(newest, r.predict(newest), base + 2.0 * 10.0 * r.sd_us() * 1.05), 1.0));
   // The same delay, much later: the age term has grown the allowance.
   const int64_t later = r.newest_raw() + 4000 * S;
   CHECK(!e.is_spike(sample(later, r.predict(later), base + 2.0 * allow * 1.05), 1.0));
