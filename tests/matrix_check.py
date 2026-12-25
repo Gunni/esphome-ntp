@@ -4,8 +4,8 @@
     python3 tests/matrix_check.py
 
 Fails when
-  - a file under tests/components/<component>/ is named like a test but not as test[-variant].<platform>.yaml
-    with a platform that tests/components/build.py knows (build.py would only skip it with a notice);
+  - a YAML file under tests/components/<component>/ is neither a test, test[-variant].<platform>.yaml with a
+    platform that tests/components/build.py knows, nor shared config, common*.yaml (build.py refuses it as well);
   - a test file is selected by no entry of the compile matrix in .github/workflows/tests.yml (its component and
     platform are not both covered), so CI would never compile it;
   - an entry of the matrix selects no test file;
@@ -77,18 +77,16 @@ def matrix_entries(
 
 
 def check(workflow: Path = WORKFLOW, components: Path = COMPONENTS) -> list[str]:
-    errors = []
-    tests = []
-    for path in sorted(components.glob("*/test*.yaml")):
-        m = build.TEST_RE.match(path.name)
-        rel = f"tests/components/{path.parent.name}/{path.name}"
-        if m is None or m["platform"] not in build.BASES:
-            errors.append(
-                f"{rel}: not a test of a known platform; name it test[-variant].<platform>.yaml "
-                "with a platform from BASES in tests/components/build.py"
-            )
-            continue
-        tests.append((path.parent.name, m["platform"], rel))
+    found, unknown = build.find_tests(components)
+    errors = [
+        f"tests/components/{path.parent.name}/{path.name}: not a test of a known platform; name it "
+        "test[-variant].<platform>.yaml with a platform from BASES in tests/components/build.py"
+        for path in unknown
+    ]
+    tests = [
+        (component, platform, f"tests/components/{component}/{path.name}")
+        for component, _, platform, path in found
+    ]
     entries = matrix_entries(workflow.read_text(encoding="utf-8"), errors)
     if not entries and not errors:
         errors.append(

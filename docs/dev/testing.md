@@ -140,10 +140,11 @@ This is release gate 4.
 
 Then it runs the compile matrix check, `tests/matrix_check.py`, which you can also run alone. It fails when a file
 `tests/components/<component>/test[-variant].<platform>.yaml` is selected by no entry of the compile matrix in
-`.github/workflows/tests.yml`, when a test file is not named like that or has a platform that
-`tests/components/build.py` does not know, and when a matrix entry selects no test file or names a component or a
-platform for which it selects none. Its self-test, `tests/matrix_check_test.py`, runs it on fixtures for each of these
-cases and for a clean tree, and `tests/lint.py` runs the self-test too.
+`.github/workflows/tests.yml`, when a YAML file there is neither a test of a platform that
+`tests/components/build.py` knows nor shared config (`common*.yaml`), and when a matrix entry selects no test file or
+names a component or a platform for which it selects none. `build.py` refuses to run on such a YAML file as well. The
+self-test, `tests/matrix_check_test.py`, runs the check on fixtures for each of these cases and for a clean tree, and
+`tests/lint.py` runs the self-test too.
 
 Last, it runs the ESPHome version check, `tests/version_check.py`, which you can also run alone (add
 `--esphome <checkout>` to compare with an ESPHome source checkout, as `tests/lint.py` does). Two kinds of version

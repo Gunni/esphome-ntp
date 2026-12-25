@@ -71,6 +71,27 @@ def wrapper(component: str, variant: str | None, platform: str, test: Path) -> P
     return path
 
 
+def find_tests(
+    tests_dir: Path, components: list[str] | None = None
+) -> tuple[list[tuple[str, str | None, str, Path]], list[Path]]:
+    """The YAML files in the component folders of tests_dir, or only in the folders of components, as two lists: the
+    tests as (component, variant, platform, path), and the files that are no test build.py can run, because the name
+    does not fit TEST_RE or the platform is not in BASES. common*.yaml holds shared config and is in neither."""
+    tests, unknown = [], []
+    for path in sorted(tests_dir.glob("*/*.yaml")):
+        component = path.parent.name
+        if path.name.startswith("common") or (
+            components and component not in components
+        ):
+            continue
+        m = TEST_RE.match(path.name)
+        if m is None or m["platform"] not in BASES:
+            unknown.append(path)
+        else:
+            tests.append((component, m["variant"], m["platform"], path))
+    return tests, unknown
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -99,21 +120,15 @@ def main() -> int:
     )
     args = ap.parse_args()
 
-    tests = []
-    for test in sorted(HERE.glob("*/test*.yaml")):
-        m = TEST_RE.match(test.name)
-        component = test.parent.name
-        if m is None or m["platform"] not in BASES:
-            print(
-                f"skipping {test.relative_to(PROJECT)}: unknown platform",
-                file=sys.stderr,
-            )
-            continue
-        if args.component and component not in args.component:
-            continue
-        if args.target and m["platform"] not in args.target:
-            continue
-        tests.append((component, m["variant"], m["platform"], test))
+    found, unknown = find_tests(HERE, args.component)
+    for path in unknown:
+        print(
+            f"{path.relative_to(PROJECT)}: not a test of a known platform",
+            file=sys.stderr,
+        )
+    if unknown:
+        return 2
+    tests = [t for t in found if not args.target or t[2] in args.target]
     if not tests:
         print("no tests selected", file=sys.stderr)
         return 2
