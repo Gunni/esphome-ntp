@@ -158,9 +158,9 @@ be the first two numbers of it. The minimum release (`MIN_ESPHOME`, the message 
 `OLD_ESPHOME` in `tests/components/config_checks.py`, the release that file runs to see the refusal, must be older
 than the minimum. With a checkout, the pins of `clang-format`, `ruff` and `pylint` in `tests/requirements-lint.txt`
 must be the pins in its `requirements_test.txt` and `requirements_dev.txt`. A version with a suffix, such as
-`2026.12.1b1`, is not accepted. Every match in a file is compared, and a place with no match is an error. The
-message names the place and the precision it compared at. The mentions of 2026.12 in `TODO.md` are not checked.
-`tests/version_check_test.py` checks the check on fixtures, and `tests/lint.py` runs it.
+`2026.12.1b1` or `2026.12.1-dev`, is not accepted. Every match in a file is compared, and a place with no match is
+an error. The message names the place and the precision it compared at. The mentions of 2026.12 in `TODO.md` are
+not checked. `tests/version_check_test.py` checks the check on fixtures, and `tests/lint.py` runs it.
 
 ## Against a real chrony
 
