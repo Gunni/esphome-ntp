@@ -69,6 +69,29 @@ def main() -> int:
             ],
         ),
         (
+            "shortened long options, which build.py accepts",
+            both,
+            '          - {name: short, args: "--comp ntp --targ esp32-idf"}\n',
+            HEAD,
+            [
+                "tests/components/ntp/test.host.yaml: no compile matrix entry in tests.yml selects it"
+            ],
+        ),
+        (
+            "an option other than -c and -t",
+            ["ntp/test.esp32-idf.yaml"],
+            FLOW + '          - {name: conf, args: "-c ntp --config-only"}\n',
+            HEAD,
+            ["entry conf: cannot read args (unrecognized arguments: --config-only)"],
+        ),
+        (
+            "test file with the ending .yml",
+            ["ntp/test.esp32-idf.yaml", "ntp/test.host.yml"],
+            FLOW,
+            HEAD,
+            ["tests/components/ntp/test.host.yml: not a test of a known platform"],
+        ),
+        (
             "entry selects no test file",
             ["ntp/test.esp32-idf.yaml"],
             FLOW

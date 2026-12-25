@@ -10,8 +10,8 @@ Fails when
     platform are not both covered), so CI would never compile it;
   - an entry of the matrix selects no test file;
   - an entry names a component (-c, --component) or a platform (-t, --target) for which it selects no test file.
-An entry that cannot be read, or a workflow without a compile matrix, fails as well. tests/matrix_check_test.py
-runs each case against fixtures.
+An entry with an option other than these, one that cannot be read, and a workflow without a compile matrix fail as
+well. tests/matrix_check_test.py runs each case against fixtures.
 """
 
 from __future__ import annotations
@@ -38,11 +38,12 @@ class _Parser(argparse.ArgumentParser):
 
 
 def _parse_args(args: str) -> tuple[list[str], list[str]]:
-    """The components and platforms an args string selects, read as build.py reads them; empty means all."""
-    ap = _Parser(add_help=False, allow_abbrev=False)
+    """The components and platforms an args string selects, read as build.py reads them; empty means all. Any other
+    option is an error: with --config-only, for example, an entry would compile nothing."""
+    ap = _Parser(add_help=False)
     ap.add_argument("-c", "--component", action="append", default=[])
     ap.add_argument("-t", "--target", action="append", default=[])
-    ns, _ = ap.parse_known_args(shlex.split(args))
+    ns = ap.parse_args(shlex.split(args))
     return ns.component, ns.target
 
 
